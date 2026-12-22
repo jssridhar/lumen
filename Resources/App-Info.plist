@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>DiskPulse</string>
+    <key>CFBundleExecutable</key>
+    <string>DiskPulse</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>__BUNDLE_ID__</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>DiskPulse</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>__BUNDLE_ID__.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>diskpulse</string>
+            </array>
+        </dict>
+    </array>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>DiskPulseAppGroupID</key>
+    <string>__APP_GROUP_ID__</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>DiskPulse measures disk space used by files on your Desktop so it can show accurate storage breakdowns and top space hogs.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>DiskPulse measures disk space used by folders in Documents so it can show accurate storage breakdowns and top space hogs.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>DiskPulse measures disk space used by Downloads, installers, and large zip archives so it can surface reclaimable space.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+</dict>
+</plist>

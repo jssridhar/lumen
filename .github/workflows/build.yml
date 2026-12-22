@@ -1,0 +1,44 @@
+name: Build macOS App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    name: Build DiskPulse (arm64)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & Swift version
+        run: |
+          sw_vers
+          xcodebuild -version
+          swiftc --version
+
+      - name: Privacy & zero-network guard
+        run: |
+          echo "Checking for hardcoded home paths..."
+          ! grep -rnE "/Users/[a-zA-Z0-9._-]+/" App/ Shared/ Widget/ Resources/ scripts/ README.md PRIVACY.md
+          echo "Checking for hardcoded Apple Team IDs..."
+          ! grep -rnE "[A-Z0-9]{10}\.[a-z]+\.[a-z]+" Shared/ Resources/ scripts/
+          echo "Checking for email addresses in source..."
+          ! (grep -rnE "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}" App/ Shared/ Widget/ Resources/ scripts/ | grep -vE "@[0-9]x\.png")
+          echo "Checking for network APIs..."
+          ! grep -rnE "URLSession|http://|https://" App/ Shared/ Widget/
+
+      - name: Build DiskPulse.app + WidgetKit extension (ad-hoc signed)
+        run: |
+          chmod +x scripts/build.sh
+          ./scripts/build.sh --no-install
+
+      - name: Verify bundle signature and structure
+        run: |
+          test -f build/DiskPulse.app/Contents/MacOS/DiskPulse
+          test -f build/DiskPulse.app/Contents/PlugIns/DiskPulseWidget.appex/Contents/MacOS/DiskPulseWidget
+          codesign --verify --deep --strict --verbose=2 build/DiskPulse.app

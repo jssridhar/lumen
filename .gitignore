@@ -1,0 +1,29 @@
+# Build artifacts
+build/
+*.dmg
+*.app
+*.appex
+*.icns
+*.dSYM
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode / Swift
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+.build/
+.swiftpm/
+
+# Temporary / local dumps
+*.tmp
+*.log
+/tmp/
+diskpulse-verify*.json
+latest-snapshot.json
+snapshot.json
+history.json

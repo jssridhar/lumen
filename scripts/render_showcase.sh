@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+OUT_DIR="$PROJECT_DIR/build/showcase"
+SDK_PATH="$(xcrun --show-sdk-path --sdk macosx)"
+TARGET="arm64-apple-macos14.0"
+
+mkdir -p "$OUT_DIR"
+
+echo "==> Compiling app showcase renderer..."
+xcrun --sdk macosx swiftc \
+    -target "$TARGET" \
+    -sdk "$SDK_PATH" \
+    -parse-as-library \
+    -framework SwiftUI \
+    -framework AppKit \
+    -framework Charts \
+    -o "$OUT_DIR/render_app_showcase" \
+    "$PROJECT_DIR/Shared/StorageModels.swift" \
+    "$PROJECT_DIR/Shared/SharedStore.swift" \
+    "$PROJECT_DIR/Shared/DesignSystem.swift" \
+    "$PROJECT_DIR/App/DemoData.swift" \
+    "$PROJECT_DIR/App/OnboardingView.swift" \
+    "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
+    "$PROJECT_DIR/App/DashboardView.swift" \
+    "$PROJECT_DIR/scripts/render_app_showcase.swift"
+
+echo "==> Preparing showcase widget views (read-only copy)..."
+sed \
+    -e 's/^private struct SmallDiskPulseView/struct SmallDiskPulseView/' \
+    -e 's/^private struct MediumDiskPulseView/struct MediumDiskPulseView/' \
+    -e 's/^private struct LargeDiskPulseView/struct LargeDiskPulseView/' \
+    "$PROJECT_DIR/Widget/DiskPulseWidgetViews.swift" > "$OUT_DIR/DiskPulseWidgetViews.swift"
+
+echo "==> Compiling widget showcase renderer..."
+xcrun --sdk macosx swiftc \
+    -target "$TARGET" \
+    -sdk "$SDK_PATH" \
+    -parse-as-library \
+    -framework SwiftUI \
+    -framework AppKit \
+    -framework WidgetKit \
+    -framework AppIntents \
+    -o "$OUT_DIR/render_widget_showcase" \
+    "$PROJECT_DIR/Shared/StorageModels.swift" \
+    "$PROJECT_DIR/Shared/SharedStore.swift" \
+    "$PROJECT_DIR/Shared/DesignSystem.swift" \
+    "$PROJECT_DIR/App/DemoData.swift" \
+    "$OUT_DIR/DiskPulseWidgetViews.swift" \
+    "$PROJECT_DIR/scripts/render_widget_showcase.swift"
+
+echo "==> Rendering screenshots from 100% synthetic DemoData..."
+"$OUT_DIR/render_app_showcase" "$PROJECT_DIR/assets"
+"$OUT_DIR/render_widget_showcase" "$PROJECT_DIR/assets"
+echo "==> Done rendering showcase assets!"
