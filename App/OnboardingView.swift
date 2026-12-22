@@ -216,6 +216,14 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
+
+                Button {
+                    state.restartApp(reopenDashboard: true)
+                } label: {
+                    Label("Restart to Apply", systemImage: "power")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
             }
             .padding(.top, 2)
 

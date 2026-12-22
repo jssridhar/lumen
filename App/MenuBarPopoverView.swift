@@ -257,7 +257,7 @@ struct MenuBarPopoverView: View {
                 Spacer()
 
                 Button("Quit") {
-                    NSApp.terminate(nil)
+                    state.quitExplicitly()
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)

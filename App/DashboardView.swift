@@ -47,7 +47,7 @@ struct DashboardView: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .padding(.top, 22)
+                .padding(.top, 38)
 
                 VStack(spacing: 4) {
                     ForEach(DashboardTab.allCases) { tab in
@@ -133,8 +133,9 @@ struct DashboardView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
             }
-            .frame(width: 218)
+            .frame(width: 206)
             .background(DPColors.sidebarSurface(scheme))
+            .clipped()
 
             Rectangle()
                 .fill(DPColors.divider(scheme))
@@ -171,10 +172,12 @@ struct DashboardView: View {
                         settingsSection
                     }
                 }
-                .padding(22)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             .background(DPColors.windowCanvas(scheme))
         }
         .sheet(item: $state.pendingTerminalCommand) { req in
@@ -194,7 +197,7 @@ struct DashboardView: View {
         let pressureTone = DPColors.pressureTone(for: state.snapshot.usedFraction)
 
         return VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top, spacing: 18) {
+            HStack(alignment: .top, spacing: 14) {
                 // APFS Capacity Card (zero-wrap header + clean footer)
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .center, spacing: 10) {
@@ -209,10 +212,10 @@ struct DashboardView: View {
                         }
                     }
 
-                    HStack(alignment: .center, spacing: 22) {
+                    HStack(alignment: .center, spacing: 16) {
                         ZStack {
                             Circle()
-                                .stroke(DPColors.trackFill(scheme), lineWidth: 16)
+                                .stroke(DPColors.trackFill(scheme), lineWidth: 14)
                             Circle()
                                 .trim(from: 0, to: state.snapshot.usedFraction)
                                 .stroke(
@@ -220,13 +223,13 @@ struct DashboardView: View {
                                         colors: [pressureTone.accent.opacity(0.75), pressureTone.accent],
                                         center: .center
                                     ),
-                                    style: StrokeStyle(lineWidth: 16, lineCap: .round)
+                                    style: StrokeStyle(lineWidth: 14, lineCap: .round)
                                 )
                                 .rotationEffect(.degrees(-90))
                                 .animation(.easeOut(duration: 0.6), value: state.snapshot.usedFraction)
                             VStack(spacing: 2) {
                                 Text(ByteFmt.format(state.snapshot.freeBytes))
-                                    .font(.system(size: 25, weight: .bold, design: .rounded))
+                                    .font(.system(size: 23, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(DPColors.primaryInk(scheme))
                                     .lineLimit(1)
@@ -240,7 +243,7 @@ struct DashboardView: View {
                                     .foregroundStyle(pressureTone.ink(for: scheme))
                             }
                         }
-                        .frame(width: 152, height: 152)
+                        .frame(width: 136, height: 136)
 
                         VStack(alignment: .leading, spacing: 9) {
                             StatRow(label: "Total SSD", value: ByteFmt.format(state.snapshot.totalBytes, decimals: 1))
@@ -249,7 +252,7 @@ struct DashboardView: View {
                             StatRow(label: "Purgeable", value: ByteFmt.format(state.snapshot.purgeableBytes, decimals: 1))
                             StatRow(label: "VM Swap", value: ByteFmt.format(state.snapshot.vmSwapBytes, decimals: 1))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
 
                     Text("Last deep scan: \(ByteFmt.relativeAge(from: state.snapshot.scannedAt)) · \(String(format: "%.1fs", state.snapshot.scanDurationSeconds))")
@@ -257,8 +260,8 @@ struct DashboardView: View {
                         .foregroundStyle(DPColors.tertiaryInk(scheme))
                         .lineLimit(1)
                 }
-                .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .dpCard(cornerRadius: 16, padding: 20)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .dpCard(cornerRadius: 15, padding: 18)
 
                 // Free Space Trend Card
                 VStack(alignment: .leading, spacing: 12) {
@@ -318,11 +321,11 @@ struct DashboardView: View {
                                     .foregroundStyle(DPColors.tertiaryInk(scheme))
                             }
                         }
-                        .frame(height: 176)
+                        .frame(height: 162)
                     }
                 }
-                .frame(minWidth: 280, maxWidth: 350, maxHeight: .infinity, alignment: .topLeading)
-                .dpCard(cornerRadius: 16, padding: 20)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .dpCard(cornerRadius: 15, padding: 18)
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -336,6 +339,8 @@ struct DashboardView: View {
                     Text("Click any card to drill down · Cloud stubs excluded")
                         .font(.caption)
                         .foregroundStyle(DPColors.tertiaryInk(scheme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                 }
 
                 SegmentedStorageBar(snapshot: state.snapshot, height: 18)
@@ -857,6 +862,12 @@ struct DashboardView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+
+                    Button("Restart DiskPulse") {
+                        state.restartApp(reopenDashboard: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1138,7 +1149,7 @@ private struct StatRow: View {
             Text(label)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(DPColors.secondaryInk(scheme))
-                .frame(width: 78, alignment: .leading)
+                .frame(width: 68, alignment: .leading)
                 .lineLimit(1)
             Text(value)
                 .font(.system(size: 13.5, weight: .bold, design: .rounded))

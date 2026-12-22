@@ -1368,12 +1368,20 @@ enum DiskScanner {
 
         let isReclaimable = (tag == .safeCache || tag == .devBloat || tag == .vmRuntime || tag == .archives || tag == .offloadMedia)
 
+        var resolvedCategory = node.category
+        if node.totalBytes > 0 && node.category != .apps && node.category != .caches {
+            let medBytes = node.extBytes.filter { mediaSummaryExts.contains($0.key) }.values.reduce(0, +)
+            if Double(medBytes) / Double(node.totalBytes) >= 0.55 {
+                resolvedCategory = .media
+            }
+        }
+
         return FolderItem(
             id: node.path,
             name: displayName,
             path: node.path,
             bytes: node.totalBytes,
-            category: node.category,
+            category: resolvedCategory,
             isReclaimable: isReclaimable,
             hint: summary,
             contextLabel: context,

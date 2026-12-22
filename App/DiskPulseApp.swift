@@ -43,6 +43,9 @@ final class AppState: ObservableObject {
     @Published var dismissedPermissionBanner: Bool = false
     @Published var pendingTerminalCommand: TerminalCommandRequest? = nil
     @Published var hasCompletedOnboarding: Bool
+    @Published var isDashboardOpen: Bool = false
+    private(set) var isExplicitQuit: Bool = false
+    private(set) var isTerminatingBySystem: Bool = false
     @Published var scanIntervalMinutes: Int {
         didSet {
             guard !isPreviewInstance else { return }
@@ -421,10 +424,51 @@ final class AppState: ObservableObject {
         }
     }
 
+    func markDashboardVisible(_ visible: Bool) {
+        isDashboardOpen = visible
+        if visible {
+            UserDefaults.standard.set(true, forKey: "reopenDashboardAfterRestart")
+            UserDefaults.standard.synchronize()
+        } else if !isTerminatingBySystem && !isExplicitQuit {
+            UserDefaults.standard.set(false, forKey: "reopenDashboardAfterRestart")
+            UserDefaults.standard.synchronize()
+        }
+    }
+
+    func markTerminatingBySystem() {
+        isTerminatingBySystem = true
+        if isDashboardOpen && !isExplicitQuit {
+            UserDefaults.standard.set(true, forKey: "reopenDashboardAfterRestart")
+            UserDefaults.standard.synchronize()
+        }
+    }
+
     func openFullDiskAccessSettings() {
+        UserDefaults.standard.set(true, forKey: "reopenDashboardAfterRestart")
+        UserDefaults.standard.synchronize()
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    func restartApp(reopenDashboard: Bool = true) {
+        isExplicitQuit = true
+        UserDefaults.standard.set(reopenDashboard, forKey: "reopenDashboardAfterRestart")
+        UserDefaults.standard.synchronize()
+        let bundlePath = Bundle.main.bundleURL.path.replacingOccurrences(of: "'", with: "'\\''")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        let args = reopenDashboard ? " --args --no-onboarding --open-dashboard" : " --args --no-onboarding"
+        proc.arguments = ["-c", "sleep 0.4; /usr/bin/open -n '\(bundlePath)'\(args)"]
+        try? proc.run()
+        NSApp.terminate(nil)
+    }
+
+    func quitExplicitly() {
+        isExplicitQuit = true
+        UserDefaults.standard.set(false, forKey: "reopenDashboardAfterRestart")
+        UserDefaults.standard.synchronize()
+        NSApp.terminate(nil)
     }
 
     func copyToClipboard(_ text: String) {
@@ -438,16 +482,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var appState: AppState?
     var openDashboardHandler: (() -> Void)?
     var openOnboardingHandler: (() -> Void)?
+    var pendingOpenDashboard: Bool = false
+    var pendingOpenOnboarding: Bool = false
+
+    func flushPendingWindows() {
+        if pendingOpenDashboard, let openDashboardHandler {
+            pendingOpenDashboard = false
+            NSApp.setActivationPolicy(.regular)
+            openDashboardHandler()
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        if pendingOpenOnboarding, let openOnboardingHandler {
+            pendingOpenOnboarding = false
+            NSApp.setActivationPolicy(.regular)
+            openOnboardingHandler()
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            if let state = self.appState, state.shouldAutoOpenOnboarding {
-                NSApp.setActivationPolicy(.regular)
-                self.openOnboardingHandler?()
-                NSApp.activate(ignoringOtherApps: true)
-            }
+        let shouldReopenDash = CommandLine.arguments.contains("--open-dashboard")
+            || UserDefaults.standard.bool(forKey: "reopenDashboardAfterRestart")
+        if shouldReopenDash {
+            UserDefaults.standard.set(false, forKey: "reopenDashboardAfterRestart")
+            UserDefaults.standard.synchronize()
+            pendingOpenDashboard = true
+        } else if let state = appState, state.shouldAutoOpenOnboarding {
+            pendingOpenOnboarding = true
         }
+        flushPendingWindows()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            self.flushPendingWindows()
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        appState?.markTerminatingBySystem()
+        return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        appState?.markTerminatingBySystem()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let openDashboardHandler {
+            NSApp.setActivationPolicy(.regular)
+            openDashboardHandler()
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            pendingOpenDashboard = true
+        }
+        return true
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -526,17 +614,19 @@ struct DiskPulseApp: App {
                 openWindow(id: "onboarding")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .frame(minWidth: 960, minHeight: 640)
+            .frame(minWidth: 940, minHeight: 620)
             .onAppear {
+                state.markDashboardVisible(true)
                 bindHandlers()
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
             }
             .onDisappear {
+                state.markDashboardVisible(false)
                 NSApp.setActivationPolicy(.accessory)
             }
         }
-        .defaultSize(width: 1020, height: 700)
+        .defaultSize(width: 1080, height: 720)
         .windowStyle(.hiddenTitleBar)
 
         Window("Welcome to DiskPulse", id: "onboarding") {
@@ -561,6 +651,7 @@ struct DiskPulseApp: App {
         appDelegate.openOnboardingHandler = {
             openWindow(id: "onboarding")
         }
+        appDelegate.flushPendingWindows()
     }
 
     private var menuBarSymbol: String {

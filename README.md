@@ -97,7 +97,7 @@ Most Mac storage apps either give you a vague *"System Data: 320 GB"* wall, chok
 ## Install
 
 ### Option 1: Download Release (`.dmg`)
-1. Grab **`DiskPulse-v1.0.0-arm64.dmg`** from [GitHub Releases](https://github.com/jssridhar/diskpulse/releases/latest).
+1. Grab **`DiskPulse-v1.0.1-arm64.dmg`** from [GitHub Releases](https://github.com/jssridhar/diskpulse/releases/latest).
 2. Drag **DiskPulse.app** into **Applications**.
 3. First launch (not yet Apple-notarized): **Right-click → Open → Open** once, or run:
    ```bash

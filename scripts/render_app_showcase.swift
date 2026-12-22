@@ -68,6 +68,8 @@ final class AppState: ObservableObject {
     func revealAppInFinder() {}
     func openStorageSettings() {}
     func openFullDiskAccessSettings() {}
+    func restartApp(reopenDashboard: Bool = true) {}
+    func quitExplicitly() {}
     func copyToClipboard(_ text: String) {}
 }
 
