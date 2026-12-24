@@ -95,10 +95,9 @@ enum DemoAI {
         }
         let sources = [source(.claude, "~/.claude", host: "MacBook Pro", local: true, week: claude.week),
                        source(.antigravity, "Antigravity", host: "MacBook Pro", local: true, week: ag.week),
-                       source(.codex, "Codex", host: "MacBook Pro", local: true, week: codex.week),
-                       source(.claude, "~/.claude", host: "Mac mini", local: false, week: totals(input: 90_000, cached: 30_000_000, output: 210_000, calls: 480, cost: 24.2, tps: 80))]
+                       source(.codex, "Codex", host: "MacBook Pro", local: true, week: codex.week)]
         return AIUsageSummary(generatedAt: now, providers: providers, daily: daily, hourly: hourly, projects: projects, sources: sources,
-                              syncStatus: "Synced with Mac mini (4m ago)", scanSeconds: 1.6, filesIndexed: 1_240)
+                              scanSeconds: 1.6, filesIndexed: 1_240)
     }
 
     @MainActor

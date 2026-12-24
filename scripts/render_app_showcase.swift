@@ -216,6 +216,36 @@ struct MenuBarShowcaseFrame: View {
     }
 }
 
+/// Window only, transparent around it, with traffic lights: for the website, which adds its own stage and shadow.
+struct MarketingWindow<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    let content: Content
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                // Unified toolbar strip, as the real window has
+                Rectangle().fill(scheme == .dark ? Color(hex: "#232325") : Color(hex: "#EDEDEF")).frame(height: 40)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 0.5) }
+                content
+            }
+            HStack(spacing: 8) {
+                Circle().fill(Color(hex: "#FF5F57"))
+                Circle().fill(Color(hex: "#FEBC2E"))
+                Circle().fill(Color(hex: "#28C840"))
+            }
+            .frame(height: 12)
+            .frame(width: 52)
+            .padding(.leading, 16)
+            .padding(.top, 14)
+        }
+        .frame(width: 1240, height: 800)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12), lineWidth: 1))
+    }
+}
+
 struct DashboardWindowFrame<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
@@ -363,6 +393,30 @@ struct AppShowcaseRenderer {
             st.selectedTab = tab
             try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: st, onShowOnboarding: {})),
                           to: shotsDir.appendingPathComponent(file), width: 1136, height: 772, colorScheme: scheme)
+        }
+
+        // Website renders: bare windows on a transparent background (synthetic data)
+        let marketingDir = assetsDir.appendingPathComponent("marketing", isDirectory: true)
+        try FileManager.default.createDirectory(at: marketingDir, withIntermediateDirectories: true)
+        for scheme in [ColorScheme.light, .dark] {
+            let tag = scheme == .dark ? "dark" : "light"
+            for (tab, name) in [(DashboardTab.ai, "ai-usage"), (.system, "system"), (.screenTime, "screen-time"),
+                                (.overview, "storage"), (.hogs, "space-hogs"), (.reclaim, "quick-wins"), (.settings, "settings")] {
+                let st = AppState(snapshot: snap, history: hist)
+                st.selectedTab = tab
+                try renderPNG(MarketingWindow(content: DashboardView(state: st, onShowOnboarding: {})),
+                              to: marketingDir.appendingPathComponent("\(name)-\(tag).png"), width: 1240, height: 800, colorScheme: scheme)
+            }
+            let popState = AppState(snapshot: snap, history: hist)
+            let pop = MenuBarPopoverView(state: popState) { _, _ in }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10), lineWidth: 1))
+                .fixedSize()
+            try renderPNG(pop, to: marketingDir.appendingPathComponent("menu-bar-\(tag).png"), width: 360, height: 606, colorScheme: scheme)
+            let onb = OnboardingView(state: AppState(snapshot: snap, history: hist)) {}
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            try renderPNG(onb, to: marketingDir.appendingPathComponent("welcome-\(tag).png"), width: 520, height: 460, colorScheme: scheme)
         }
 
         // Full-length AI Usage page for the website (synthetic data)

@@ -8,7 +8,11 @@
 
 Tokens, estimated spend and speed for Claude Code, Codex, Antigravity, Kiro and OpenCode, next to live CPU, memory, network, screen time and disk. Native Swift, about 40 MB of memory, everything read locally.
 
-**[uselumen.app](https://uselumen.app)** · **[Download for Mac](https://uselumen.app/download/Lumen.dmg)** · [Privacy](PRIVACY.md)
+**[uselumen.app](https://uselumen.app)** · [Privacy](PRIVACY.md)
+
+```bash
+curl -fsSL https://uselumen.app/install.sh | bash
+```
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%20Sonoma%2B-111?logo=apple&logoColor=white)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-111)
@@ -35,8 +39,8 @@ Tokens, estimated spend and speed for Claude Code, Codex, Antigravity, Kiro and 
 
 ## How to use
 
-1. **Install.** Download [Lumen.dmg](https://uselumen.app/download/Lumen.dmg), open it and drag Lumen to Applications.
-2. **Open it the first time.** Lumen isn't notarized yet, so right-click (or Control-click) Lumen in Applications, choose **Open**, then click **Open**. You only do this once.
+1. **Install.** Run `curl -fsSL https://uselumen.app/install.sh | bash` in Terminal. It downloads Lumen, puts it in Applications and opens it ([see the script](https://uselumen.app/install.sh)).
+2. **Or use the DMG.** Download [Lumen.dmg](https://uselumen.app/download/Lumen.dmg) and drag Lumen to Applications. The first time, run `xattr -dr com.apple.quarantine /Applications/Lumen.app` in Terminal, then open Lumen.
 3. **Allow Full Disk Access** when the welcome screen asks. Click **Open System Settings**, switch Lumen on, and come back; Lumen notices by itself. You can skip this and turn it on later in Settings.
 4. **Click the Lumen item in the menu bar** for today's AI spend, CPU, memory, disk, network and each AI tool. The menu bar label itself shows today's spend and free space.
 5. **Click Open Lumen** for the full window:
@@ -44,8 +48,7 @@ Tokens, estimated spend and speed for Claude Code, Codex, Antigravity, Kiro and 
    - **System**: live CPU, memory, network and swap, and apps ranked by memory.
    - **Screen Time**: time per app today and this week, and by hour. Right-click an app to ignore it.
    - **Storage, Space Hogs, Quick Wins**: where your disk space goes, the folders responsible, and cleanup commands you review before anything runs.
-   - **Settings**: open at login, Full Disk Access, multi-Mac sync, price updates and the Screen Time ignore list.
-6. **Using several Macs?** In Settings › AI Usage › Sync with other Macs, pick the same Google Drive, iCloud Drive or Dropbox folder on each Mac.
+   - **Settings**: open at login, Full Disk Access, price updates and the Screen Time ignore list.
 
 The first AI index of 30 days of logs takes about a minute. After that Lumen refreshes every 5 minutes in a couple of seconds.
 
@@ -55,7 +58,6 @@ The first AI index of 30 days of logs takes about a minute. After that Lumen ref
 - Tokens, estimated cost and calls for today, 7 days and 30 days, per tool, per model and per project.
 - Speed in output tokens per second: last call, 24-hour and 7-day averages, and per model.
 - Codex 5-hour and weekly limits with reset times.
-- Optional multi-Mac totals through a folder you already sync (Google Drive, iCloud Drive, Dropbox). Each Mac shares hourly totals only.
 
 | Tool | Where Lumen reads it | Notes |
 |---|---|---|
@@ -88,7 +90,15 @@ ChatGPT, claude.ai, Claude Desktop chat, Cursor, Devin and other cloud-run agent
 
 ## Install
 
-> **Lumen is in preview and not yet notarized by Apple.** After moving it to Applications, right-click (or Control-click) Lumen and choose **Open**, then click **Open** in the dialog. You only need to do this once. You can also use System Settings → Privacy & Security → **Open Anyway**.
+```bash
+curl -fsSL https://uselumen.app/install.sh | bash
+```
+
+Or download [Lumen.dmg](https://uselumen.app/download/Lumen.dmg), drag Lumen to Applications, and the first time run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Lumen.app
+```
 
 Requires macOS 14 Sonoma or later on Apple silicon.
 
@@ -120,7 +130,7 @@ Typical footprint is around 40 MB.
 
 ## Privacy
 
-Lumen has no account, telemetry or analytics. It reads files that your tools already write and stores only timestamps, model names, project folder names and token counts. The one network request is the optional **Update Prices** button. See [PRIVACY.md](PRIVACY.md).
+Lumen has no account, telemetry or analytics. It reads files that your tools already write and stores only timestamps, model names, project folder names and token counts. The one network request is the optional **Update Prices** button, which downloads [LiteLLM's public price table](https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json) from GitHub. See [PRIVACY.md](PRIVACY.md).
 
 ## Project layout
 

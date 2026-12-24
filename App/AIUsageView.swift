@@ -11,19 +11,10 @@ final class AIUsageStore: ObservableObject {
     @Published private(set) var summary: AIUsageSummary?
     @Published private(set) var isScanning = false
     @Published private(set) var statusText = "Not scanned yet"
-    @Published var syncFolderPath: String? {
-        didSet {
-            UserDefaults.standard.set(syncFolderPath, forKey: "aiSyncFolderPath")
-            refresh()
-        }
-    }
-
     private var timer: Timer?
     private var isPreview = false
 
     private init() {
-        // Initialise the wrapper directly so didSet (which starts a scan) doesn't run during init.
-        _syncFolderPath = Published(initialValue: UserDefaults.standard.string(forKey: "aiSyncFolderPath"))
     }
 
     /// Screenshot renderer only: show a fixed summary without scanning.
@@ -47,9 +38,8 @@ final class AIUsageStore: ObservableObject {
         guard !isScanning, !isPreview else { return }
         isScanning = true
         if summary == nil { statusText = "Indexing AI logs (first run can take a minute)…" }
-        let folder = syncFolderPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
         Task.detached(priority: .utility) {
-            let result = AIUsageScanner.run(syncFolder: folder) { text in
+            let result = AIUsageScanner.run { text in
                 Task { @MainActor in AIUsageStore.shared.statusText = text }
             }
             AIUsageScanner.releaseMemory()
@@ -78,34 +68,6 @@ final class AIUsageStore: ObservableObject {
         }
     }
 
-    /// A Google Drive or iCloud Drive folder that already syncs between Macs.
-    var suggestedSyncFolder: URL? {
-        let fm = FileManager.default
-        let cloud = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/CloudStorage")
-        let entries = ((try? fm.contentsOfDirectory(atPath: cloud.path)) ?? []).sorted()
-        if let drive = entries.first(where: { $0.hasPrefix("GoogleDrive-") }) {
-            let myDrive = cloud.appendingPathComponent(drive).appendingPathComponent("My Drive")
-            if fm.fileExists(atPath: myDrive.path) { return myDrive.appendingPathComponent("Lumen Sync") }
-        }
-        let iCloud = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-        if fm.fileExists(atPath: iCloud.path) { return iCloud.appendingPathComponent("Lumen Sync") }
-        return nil
-    }
-
-    func chooseSyncFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Use Folder"
-        panel.message = "Pick a folder that syncs between your Macs (Google Drive, iCloud Drive, Dropbox)."
-        if let suggested = suggestedSyncFolder {
-            panel.directoryURL = suggested.deletingLastPathComponent()
-        }
-        if panel.runModal() == .OK, let url = panel.url {
-            syncFolderPath = url.path
-        }
-    }
 }
 
 // MARK: - Formatting
@@ -319,8 +281,9 @@ struct AIPopoverSection: View {
             Text(p.provider.title)
                 .font(.system(size: 12.5))
             if let w = p.limits?.primary {
-                Text("\(TokFmt.windowName(w.windowMinutes)) \(TokFmt.percent(w.usedPercent)) used")
+                Text("\(TokFmt.windowName(w.windowMinutes)) \(TokFmt.percent(w.usedPercent))")
                     .font(.system(size: 10))
+                    .fixedSize()
                     .foregroundStyle(limitTint(w.usedPercent))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
@@ -437,7 +400,8 @@ struct AIUsagePage: View {
         let active = s.providers.filter(\.hasData)
         return VStack(alignment: .leading, spacing: 8) {
             DPSectionHeader("Tools", trailing: "Today")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: active.count >= 3 && active.count != 3 ? 2 : max(1, active.count)),
+                      alignment: .leading, spacing: 16) {
                 ForEach(active) { p in ToolCard(p: p) }
             }
         }
@@ -599,17 +563,13 @@ struct AIUsagePage: View {
     private func sourcesSection(_ s: AIUsageSummary) -> some View {
         let rows = s.sources.filter { $0.week.calls > 0 }
         return VStack(alignment: .leading, spacing: 8) {
-            DPSectionHeader("Macs & sources", trailing: "Last 7 days")
+            DPSectionHeader("Sources", trailing: "Last 7 days")
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { idx, src in
                     HStack(spacing: 8) {
                         ToolDot(provider: src.provider, size: 7)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(src.source).lineLimit(1)
-                            Text(src.isLocal ? "\(src.host) · this Mac" : src.host)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
                         }
                         Spacer(minLength: 6)
                         Text(TokFmt.compact(src.week.total))
@@ -625,44 +585,6 @@ struct AIUsagePage: View {
                     if idx < rows.count - 1 { Divider() }
                 }
 
-                Divider().padding(.vertical, 10)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Sync with other Macs")
-                        .font(.system(size: 12.5, weight: .medium))
-                    if let path = ai.syncFolderPath {
-                        Text(path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        if let status = s.syncStatus {
-                            Text(status)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Text("Run Lumen on each Mac with the same synced folder. Only hourly token totals are shared.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    HStack(spacing: 8) {
-                        if ai.syncFolderPath == nil, let suggested = ai.suggestedSyncFolder {
-                            Button("Use \(suggested.deletingLastPathComponent().lastPathComponent)") {
-                                ai.syncFolderPath = suggested.path
-                            }
-                            .controlSize(.small)
-                        }
-                        Button(ai.syncFolderPath == nil ? "Choose Folder…" : "Change…") { ai.chooseSyncFolder() }
-                            .controlSize(.small)
-                        if ai.syncFolderPath != nil {
-                            Button("Turn Off") { ai.syncFolderPath = nil }
-                                .controlSize(.small)
-                        }
-                    }
-                    .padding(.top, 2)
-                }
             }
             .dpCard()
         }

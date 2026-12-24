@@ -871,17 +871,6 @@ private struct SettingsPage: View {
 
             Section("AI Usage") {
                 LabeledContent {
-                    HStack(spacing: 8) {
-                        if ai.syncFolderPath != nil {
-                            Button("Turn Off") { ai.syncFolderPath = nil }
-                        }
-                        Button(ai.syncFolderPath == nil ? "Choose…" : "Change…") { ai.chooseSyncFolder() }
-                    }
-                } label: {
-                    Text("Sync with other Macs")
-                    Text(ai.syncFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Off")
-                }
-                LabeledContent {
                     Button("Update") { ai.updatePrices() }
                 } label: {
                     Text("Model prices")

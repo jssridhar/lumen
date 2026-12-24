@@ -84,41 +84,14 @@ struct AIUsageEvent: Sendable {
     var p: Int { get { Int(_p) } set { _p = Int32(clamping: newValue) } }
     /// Seconds from request to last streamed chunk, 0 = unknown.
     var d: Double { get { Double(_d) } set { _d = Float(newValue) } }
-    /// Calls this event stands for (synced hourly buckets); nil = 1.
+    /// Calls this event stands for (Kiro turns can span several requests); nil = 1.
     var n: Int? { get { _n == 0 ? nil : Int(_n) } set { _n = newValue.map { UInt32(clamping: $0) } ?? 0 } }
     /// Part of cw written to Anthropic's 1-hour cache (billed higher).
     var cw1: Int64? { get { _cw1 == 0 ? nil : _cw1 } set { _cw1 = newValue ?? 0 } }
     /// Kiro credits.
     var c: Double? { get { _c == 0 ? nil : Double(_c) } set { _c = Float(newValue ?? 0) } }
-    /// Cost reported by the tool itself (OpenCode, Kiro, synced buckets).
+    /// Cost reported by the tool itself (OpenCode, Kiro).
     var usd: Double? { get { _usd.isNaN ? nil : _usd } set { _usd = newValue ?? .nan } }
-}
-
-/// Only used for the small multi-Mac sync export; the local cache stores events as raw bytes.
-extension AIUsageEvent: Codable {
-    private enum CodingKeys: String, CodingKey { case t, k, m, p, i, cr, cw, o, d, n, cw1, c, usd }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            t: try c.decode(Double.self, forKey: .t), k: try c.decode(UInt64.self, forKey: .k),
-            m: try c.decode(Int.self, forKey: .m), p: try c.decode(Int.self, forKey: .p),
-            i: try c.decode(Int64.self, forKey: .i), cr: try c.decode(Int64.self, forKey: .cr),
-            cw: try c.decode(Int64.self, forKey: .cw), o: try c.decode(Int64.self, forKey: .o),
-            d: try c.decode(Double.self, forKey: .d),
-            n: try c.decodeIfPresent(Int.self, forKey: .n), cw1: try c.decodeIfPresent(Int64.self, forKey: .cw1),
-            c: try c.decodeIfPresent(Double.self, forKey: .c), usd: try c.decodeIfPresent(Double.self, forKey: .usd)
-        )
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(t, forKey: .t); try c.encode(k, forKey: .k); try c.encode(m, forKey: .m); try c.encode(p, forKey: .p)
-        try c.encode(i, forKey: .i); try c.encode(cr, forKey: .cr); try c.encode(cw, forKey: .cw); try c.encode(o, forKey: .o)
-        try c.encode(d, forKey: .d)
-        try c.encodeIfPresent(n, forKey: .n); try c.encodeIfPresent(cw1, forKey: .cw1)
-        try c.encodeIfPresent(self.c, forKey: .c); try c.encodeIfPresent(usd, forKey: .usd)
-    }
 }
 
 struct AIRateWindow: Codable, Sendable {
@@ -135,7 +108,7 @@ struct AIRateLimits: Codable, Sendable {
     var source: String
 }
 
-struct AIFileRecord: Codable, Sendable {
+struct AIFileRecord: Sendable {
     var provider: AIProvider
     var source: String? = nil  // e.g. "~/.claude", "Cowork", nil = provider default
     var host: String? = nil    // nil = this Mac
@@ -261,7 +234,6 @@ struct AIUsageSummary: Sendable {
     var hourly: [AIHourlyPoint]    // last 24 hours
     var projects: [AIProjectStat]  // last 7 days
     var sources: [AISourceStat]    // per machine and per log source
-    var syncStatus: String?
     var scanSeconds: Double
     var filesIndexed: Int
 
@@ -300,7 +272,7 @@ enum AIUsageScanner {
         return base.appendingPathComponent("app.uselumen.lumen", isDirectory: true).appendingPathComponent("ai-usage-cache.json")
     }
 
-    static func run(now: Date = Date(), syncFolder: URL? = nil, progress: @escaping @Sendable (String) -> Void) -> AIUsageSummary {
+    static func run(now: Date = Date(), progress: @escaping @Sendable (String) -> Void) -> AIUsageSummary {
         let started = Date()
         var cache = loadCache()
         let cutoff = now.addingTimeInterval(-Double(windowDays) * 86_400).timeIntervalSince1970
@@ -337,13 +309,7 @@ enum AIUsageScanner {
         cache.files = cache.files.filter { seen.contains($0.key) }
         if changed { saveCache(cache) }
 
-        var merged = cache
-        var syncStatus: String?
-        if let syncFolder {
-            syncStatus = AIUsageSync.exchange(cache: cache, folder: syncFolder, now: now, into: &merged)
-        }
-        var summary = summarize(cache: merged, now: now)
-        summary.syncStatus = syncStatus
+        var summary = summarize(cache: cache, now: now)
         summary.scanSeconds = Date().timeIntervalSince(started)
         summary.filesIndexed = candidates.count
         return summary
@@ -833,7 +799,7 @@ enum AIUsageScanner {
         var lastCall: [AIProvider: (Double, Double?)] = [:]
         var seenKeys = Set<UInt64>()
         var sources: [String: AISourceStat] = [:]
-        let localHost = AIUsageSync.hostName
+        let localHost = Host.current().localizedName ?? "This Mac"
 
         for (_, rec) in cache.files {
             let prov = rec.provider
@@ -898,7 +864,6 @@ enum AIUsageScanner {
                     hourly[prov, default: [:]][h, default: AITokenTotals()].add(e, cost: cost)
                 }
             }
-            // Synced machines only send hourly totals, so sessions are counted for this Mac only.
             if rec.host == nil {
                 if touchedToday { providers[prov]!.sessionsToday += 1 }
                 if touchedWeek { providers[prov]!.sessionsWeek += 1 }
@@ -942,7 +907,6 @@ enum AIUsageScanner {
                 if $0.isLocal != $1.isLocal { return $0.isLocal }
                 return $0.week.total > $1.week.total
             },
-            syncStatus: nil,
             scanSeconds: 0,
             filesIndexed: 0
         )
@@ -1181,109 +1145,6 @@ enum PB {
         }
         guard let secs, secs > 1_000_000_000 else { return nil }
         return Double(secs) + Double(nanos) / 1e9
-    }
-}
-
-// MARK: - Multi-Mac sync
-
-/// Each Mac writes hourly totals to `<folder>/ai-usage-<host>.json` and reads the files written by other Macs.
-/// Point every Mac at the same synced folder (Google Drive, iCloud Drive, Dropbox).
-enum AIUsageSync {
-    static let hostName: String = {
-        let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
-        return name.isEmpty ? "This Mac" : name
-    }()
-
-    struct Export: Codable {
-        var version: Int = 1
-        var host: String
-        var exportedAt: Date
-        var records: [AIFileRecord]
-    }
-
-    private static func fileName(for host: String) -> String {
-        let safe = host.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "-" }
-        return "ai-usage-\(String(safe)).json"
-    }
-
-    static func exchange(cache: AIUsageCache, folder: URL, now: Date, into merged: inout AIUsageCache) -> String {
-        let fm = FileManager.default
-        do {
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        } catch {
-            return "Sync folder unavailable"
-        }
-
-        // 1. Collapse this Mac's events into hourly buckets per provider, source, model and project.
-        struct BucketKey: Hashable { let provider: AIProvider; let source: String; let hour: Int; let model: String; let project: String }
-        struct Bucket { var e = AIUsageEvent(t: 0, k: 0, m: 0, p: -1, i: 0, cr: 0, cw: 0, o: 0, d: 0, n: 0); var genOut: Int64 = 0; var genSec: Double = 0 }
-        var buckets: [BucketKey: Bucket] = [:]
-        for rec in cache.files.values {
-            let source = rec.source ?? rec.provider.title
-            for e in rec.events {
-                let model = AIUsageScanner.displayModel(e.m < rec.models.count ? rec.models[e.m] : "unknown",
-                                                        provider: rec.provider, names: cache.antigravityModelNames)
-                let project = (e.p >= 0 && e.p < rec.projects.count) ? rec.projects[e.p] : ""
-                let key = BucketKey(provider: rec.provider, source: source, hour: Int(e.t / 3600), model: model, project: project)
-                var b = buckets[key] ?? Bucket()
-                b.e.t = max(b.e.t, e.t)
-                b.e.i += e.i; b.e.cr += e.cr; b.e.cw += e.cw; b.e.o += e.o
-                b.e.n = (b.e.n ?? 0) + (e.n ?? 1)
-                if let c = e.c { b.e.c = (b.e.c ?? 0) + c }
-                let priceName = AIUsageScanner.pricingModel(e.m < rec.models.count ? rec.models[e.m] : "", provider: rec.provider, cache: cache) ?? model
-                if let cost = AIPricing.cost(of: e, model: priceName) { b.e.usd = (b.e.usd ?? 0) + cost }
-                if e.d >= 0.3 && e.o > 0 { b.genOut += e.o; b.genSec += e.d }
-                buckets[key] = b
-            }
-        }
-        var grouped: [String: AIFileRecord] = [:]
-        for (key, b) in buckets {
-            let gk = "\(key.provider.rawValue)|\(key.source)"
-            var rec = grouped[gk] ?? AIFileRecord(provider: key.provider, source: key.source, host: hostName, size: 0, mtime: 0,
-                                                   models: [], projects: [], events: [], rateLimits: nil)
-            var e = b.e
-            e.m = rec.models.firstIndex(of: key.model) ?? { rec.models.append(key.model); return rec.models.count - 1 }()
-            if !key.project.isEmpty {
-                e.p = rec.projects.firstIndex(of: key.project) ?? { rec.projects.append(key.project); return rec.projects.count - 1 }()
-            }
-            // Keep output/duration equal to the bucket's measured tokens per second.
-            e.d = b.genOut > 0 ? b.genSec * Double(e.o) / Double(b.genOut) : 0
-            e.k = AIUsageScanner.fnv1a("\(hostName)|\(gk)|\(key.hour)|\(key.model)|\(key.project)")
-            rec.events.append(e)
-            grouped[gk] = rec
-        }
-        for rec in cache.files.values where rec.rateLimits != nil {
-            let gk = "\(rec.provider.rawValue)|\(rec.source ?? rec.provider.title)"
-            if let rl = rec.rateLimits, (grouped[gk]?.rateLimits?.capturedAt ?? .distantPast) < rl.capturedAt {
-                grouped[gk]?.rateLimits = rl
-            }
-        }
-
-        let export = Export(host: hostName, exportedAt: now, records: Array(grouped.values))
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        if let data = try? encoder.encode(export) {
-            try? data.write(to: folder.appendingPathComponent(fileName(for: hostName)), options: .atomic)
-        }
-
-        // 2. Merge other Macs' exports.
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        var others: [String] = []
-        let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for url in files where url.lastPathComponent.hasPrefix("ai-usage-") && url.pathExtension == "json" {
-            guard let data = try? Data(contentsOf: url),
-                  let other = try? decoder.decode(Export.self, from: data),
-                  other.host != hostName else { continue }
-            others.append("\(other.host) (\(ByteFmt.relativeAge(from: other.exportedAt, now: now)))")
-            for (i, var rec) in other.records.enumerated() {
-                rec.host = other.host
-                // Rate limits belong to the other Mac's account; they're shown on that Mac only.
-                rec.rateLimits = nil
-                merged.files["sync:\(other.host):\(i)"] = rec
-            }
-        }
-        return others.isEmpty ? "Sync on · no other Macs yet" : "Synced with " + others.sorted().joined(separator: ", ")
     }
 }
 

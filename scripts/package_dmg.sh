@@ -27,23 +27,6 @@ mkdir -p "$STAGE_DIR"
 ditto "$BUILD_DIR/Lumen.app" "$STAGE_DIR/Lumen.app"
 ln -s /Applications "$STAGE_DIR/Applications"
 
-cat > "$STAGE_DIR/INSTALL.txt" <<'EOF'
-Lumen — AI usage, system and storage in your menu bar
-=====================================================
-
-1. Drag Lumen.app into the Applications folder.
-2. First launch (if ad-hoc signed / not notarized):
-   Right-click Lumen.app -> Open -> Open (one time only),
-   or clear quarantine in Terminal:
-     xattr -cr /Applications/Lumen.app
-3. Try Demo Mode safely from the Welcome screen to explore with synthetic data,
-   or click Get Started to scan your Mac 100% offline.
-4. Add Desktop Widgets:
-   Right-click your Desktop -> Edit Widgets... -> Search "Lumen".
-
-Privacy: Zero network entitlements, zero telemetry, read-only by design.
-Source & verification guide: https://github.com/jssridhar/lumen
-EOF
 
 echo "==> Creating $DMG_PATH..."
 hdiutil create \

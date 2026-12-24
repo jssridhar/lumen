@@ -10,3 +10,7 @@
   Content-Type: application/x-apple-diskimage
   Content-Disposition: attachment; filename="Lumen.dmg"
   Cache-Control: public, max-age=300
+
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
