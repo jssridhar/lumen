@@ -82,7 +82,6 @@ final class AppState: ObservableObject {
     }
 
     init() {
-        Self.migrateFromDiskPulse()
         self.isPreviewInstance = false
         let args = CommandLine.arguments
         let demoArg = args.contains("--demo")
@@ -185,26 +184,6 @@ final class AppState: ObservableObject {
         triggerDeepScan(force: true)
         SystemMonitor.shared.start()
         AIUsageStore.shared.start()
-    }
-
-    /// One-time carry-over from the app's previous name (DiskPulse, bundle ID dev.diskpulse.app):
-    /// settings and the AI usage index, so the first launch doesn't re-index 30 days of logs.
-    private static func migrateFromDiskPulse() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "migratedFromDiskPulse") else { return }
-        defaults.set(true, forKey: "migratedFromDiskPulse")
-        if let old = UserDefaults(suiteName: "dev.diskpulse.app") {
-            for key in ["aiSyncFolderPath", "scanIntervalMinutes", "hasCompletedOnboarding"] where defaults.object(forKey: key) == nil {
-                if let value = old.object(forKey: key) { defaults.set(value, forKey: key) }
-            }
-        }
-        let fm = FileManager.default
-        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        let oldDir = support.appendingPathComponent("DiskPulse", isDirectory: true)
-        let newDir = support.appendingPathComponent("app.uselumen.lumen", isDirectory: true)
-        if fm.fileExists(atPath: oldDir.path), !fm.fileExists(atPath: newDir.path) {
-            try? fm.moveItem(at: oldDir, to: newDir)
-        }
     }
 
     deinit {
