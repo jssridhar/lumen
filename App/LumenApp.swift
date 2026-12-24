@@ -6,6 +6,7 @@ import ServiceManagement
 enum DashboardTab: String, CaseIterable, Identifiable {
     case ai = "AI Usage"
     case system = "System"
+    case screenTime = "Screen Time"
     case overview = "Storage"
     case hogs = "Space Hogs"
     case reclaim = "Quick Wins"
@@ -17,6 +18,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         switch self {
         case .ai:       return "sparkles"
         case .system:   return "cpu"
+        case .screenTime: return "hourglass"
         case .overview: return "internaldrive"
         case .hogs:     return "chart.bar.xaxis"
         case .reclaim:  return "wand.and.stars"
@@ -184,6 +186,7 @@ final class AppState: ObservableObject {
         triggerDeepScan(force: true)
         SystemMonitor.shared.start()
         AIUsageStore.shared.start()
+        ScreenTimeTracker.shared.start()
     }
 
     deinit {

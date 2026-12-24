@@ -72,6 +72,7 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/App/AIPricing.swift" \
     "$PROJECT_DIR/App/SystemMonitor.swift" \
     "$PROJECT_DIR/App/AIUsageView.swift" \
+    "$PROJECT_DIR/App/ScreenTime.swift" \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
     "$PROJECT_DIR/App/DashboardView.swift" \

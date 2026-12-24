@@ -37,6 +37,7 @@ struct DashboardView: View {
                 Section("Activity") {
                     sidebarRow(.ai)
                     sidebarRow(.system)
+                    sidebarRow(.screenTime)
                 }
                 Section("Storage") {
                     sidebarRow(.overview)
@@ -77,6 +78,8 @@ struct DashboardView: View {
                         AIUsagePage()
                     case .system:
                         SystemPage()
+                    case .screenTime:
+                        ScreenTimePage()
                     case .overview:
                         overviewSection
                     case .hogs:
@@ -152,7 +155,7 @@ struct DashboardView: View {
     private var isRefreshing: Bool {
         switch state.selectedTab {
         case .ai: return AIUsageStore.shared.isScanning
-        case .system: return false
+        case .system, .screenTime: return false
         default: return state.isScanning
         }
     }
@@ -161,6 +164,8 @@ struct DashboardView: View {
         switch state.selectedTab {
         case .ai: return "Claude, Codex, Antigravity and more · last 30 days"
         case .system: return "\(Host.current().localizedName ?? "This Mac")"
+        case .screenTime: return "Time in each app, on this Mac"
+        case .settings: return "Lumen \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")"
         default:
             return state.isScanning
                 ? state.scanStatusText
@@ -171,7 +176,7 @@ struct DashboardView: View {
     private func refreshCurrentTab() {
         switch state.selectedTab {
         case .ai: AIUsageStore.shared.refresh()
-        case .system: break
+        case .system, .screenTime, .settings: break
         default: state.triggerDeepScan(force: true)
         }
     }
@@ -820,106 +825,101 @@ struct DashboardView: View {
     // MARK: - Widget & Settings
 
     private var settingsSection: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Desktop Widget & Settings")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(DPColors.primaryInk(scheme))
+        SettingsPage(state: state, onShowOnboarding: onShowOnboarding)
+    }
+}
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Add Lumen to Your Desktop")
-                    .font(.headline)
-                    .foregroundStyle(DPColors.primaryInk(scheme))
-                StepRow(number: "1", text: "Right-click any empty area of your macOS Desktop.")
-                StepRow(number: "2", text: "Choose Edit Widgets… from the menu.")
-                StepRow(number: "3", text: "Search for Lumen and drag Small, Medium, or Large onto your Desktop (or Notification Center).")
-                Text("Tip: Right-click the placed widget → Edit Widget to switch between Categories, Top Hogs, or Smart Auto mode.")
-                    .font(.caption)
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-                    .padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard(cornerRadius: 14, padding: 18)
+/// System Settings–style grouped form. One control per row, no explanations unless they change a decision.
+private struct SettingsPage: View {
+    @ObservedObject var state: AppState
+    @ObservedObject var ai = AIUsageStore.shared
+    var onShowOnboarding: (() -> Void)?
+    @State private var askedForAccess = false
 
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Privacy & Access")
-                        .font(.headline)
-                        .foregroundStyle(DPColors.primaryInk(scheme))
-                    Spacer()
-                    DPBadge(
-                        text: state.hasFullDiskAccess ? "Full Disk Access Granted ✓" : "Standard Mode",
-                        tone: state.hasFullDiskAccess ? .positive : .neutral
-                    )
-                }
-
-                Text("Lumen has zero network entitlements and never transmits file metadata off your Mac. Full Disk Access is optional — it lets Lumen measure ~/.Trash, Mail, and Safari.")
-                    .font(.caption)
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-
-                HStack(spacing: 10) {
-                    Button("Full Disk Access Settings") {
-                        state.openFullDiskAccessSettings()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-
-                    Button("Reveal Lumen.app") {
-                        state.revealAppInFinder()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button("Check Status") {
-                        state.refreshPermissionStatus(rescanIfGranted: true)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button("Restart Lumen") {
-                        state.restartApp(reopenDashboard: true)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard(cornerRadius: 14, padding: 18)
-
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Preferences")
-                    .font(.headline)
-                    .foregroundStyle(DPColors.primaryInk(scheme))
-
-                Toggle("Launch Lumen at login (keeps Desktop widget fresh)", isOn: Binding(
-                    get: { state.launchAtLogin },
-                    set: { state.toggleLaunchAtLogin($0) }
-                ))
-                .foregroundStyle(DPColors.primaryInk(scheme))
-
-                Toggle("Demo Mode (preview synthetic 1 TB Mac dataset)", isOn: Binding(
-                    get: { state.isDemoMode },
-                    set: { $0 ? state.enableDemoMode() : state.disableDemoMode() }
-                ))
-                .foregroundStyle(DPColors.primaryInk(scheme))
-
-                Picker("Deep scan interval", selection: $state.scanIntervalMinutes) {
+    var body: some View {
+        Form {
+            Section("General") {
+                Toggle("Open at login", isOn: Binding(get: { state.launchAtLogin }, set: { state.toggleLaunchAtLogin($0) }))
+                Picker("Rescan disk", selection: $state.scanIntervalMinutes) {
                     Text("Every 5 minutes").tag(5)
                     Text("Every 15 minutes").tag(15)
                     Text("Every 30 minutes").tag(30)
                     Text("Every hour").tag(60)
                 }
-                .frame(maxWidth: 280)
+            }
 
-                if let onShowOnboarding {
-                    Button("Show Welcome & Onboarding…") {
-                        onShowOnboarding()
+            Section {
+                LabeledContent {
+                    if state.hasFullDiskAccess {
+                        Label("Allowed", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else if askedForAccess {
+                        Button("Relaunch to Apply") { state.restartApp(reopenDashboard: true) }
+                    } else {
+                        Button("Allow…") {
+                            askedForAccess = true
+                            state.openFullDiskAccessSettings()
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                } label: {
+                    Text("Full Disk Access")
+                    Text(state.hasFullDiskAccess ? "Every folder is measured." : "Needed for Trash, Mail, Safari and other protected folders.")
+                }
+            } header: {
+                Text("Access")
+            }
+
+            Section("AI Usage") {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        if ai.syncFolderPath != nil {
+                            Button("Turn Off") { ai.syncFolderPath = nil }
+                        }
+                        Button(ai.syncFolderPath == nil ? "Choose…" : "Change…") { ai.chooseSyncFolder() }
+                    }
+                } label: {
+                    Text("Sync with other Macs")
+                    Text(ai.syncFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Off")
+                }
+                LabeledContent {
+                    Button("Update") { ai.updatePrices() }
+                } label: {
+                    Text("Model prices")
+                    Text(ai.priceStatus ?? AIPricing.tableDate.map { "Updated \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Bundled")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard(cornerRadius: 14, padding: 18)
+
+            Section("Desktop Widget") {
+                LabeledContent("Add to desktop") {
+                    Text("Right-click the desktop › Edit Widgets › Lumen")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Advanced") {
+                Toggle("Demo data", isOn: Binding(get: { state.isDemoMode }, set: { $0 ? state.enableDemoMode() : state.disableDemoMode() }))
+                if let onShowOnboarding {
+                    LabeledContent("Welcome screen") {
+                        Button("Show…") { onShowOnboarding() }
+                    }
+                }
+            }
+
+            Section {
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
+                LabeledContent("Website") {
+                    Link("uselumen.app", destination: URL(string: "https://uselumen.app")!)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+        .frame(maxWidth: 640)
+        .padding(.horizontal, -20)
+        .padding(.top, -20)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshPermissionStatus(rescanIfGranted: true)
         }
     }
 }

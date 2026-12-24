@@ -109,18 +109,37 @@ enum DemoAI {
         let down = (0..<n).map { 1_400_000 + 900_000 * max(0, sin(Double($0) * 0.4)) }
         let up = (0..<n).map { 180_000 + 120_000 * max(0, sin(Double($0) * 0.3 + 1)) }
         let apps = [
-            AppResourceSample(name: "Safari", cpuPercent: 6.2, memoryBytes: 2_100_000_000, processCount: 22, aiProvider: nil),
-            AppResourceSample(name: "Claude", cpuPercent: 3.1, memoryBytes: 1_250_000_000, processCount: 14, aiProvider: .claude),
-            AppResourceSample(name: "Antigravity", cpuPercent: 11.4, memoryBytes: 1_020_000_000, processCount: 16, aiProvider: .antigravity),
-            AppResourceSample(name: "Xcode", cpuPercent: 2.4, memoryBytes: 940_000_000, processCount: 6, aiProvider: nil),
-            AppResourceSample(name: "Codex", cpuPercent: 0.8, memoryBytes: 410_000_000, processCount: 9, aiProvider: .codex),
-            AppResourceSample(name: "Slack", cpuPercent: 0.6, memoryBytes: 360_000_000, processCount: 7, aiProvider: nil),
+            AppResourceSample(name: "Safari", cpuPercent: 6.2, memoryBytes: 2_100_000_000, processCount: 22, aiProvider: nil, bundlePath: "/Applications/Safari.app"),
+            AppResourceSample(name: "Claude", cpuPercent: 3.1, memoryBytes: 1_250_000_000, processCount: 14, aiProvider: .claude, bundlePath: "/Applications/Claude.app"),
+            AppResourceSample(name: "Antigravity", cpuPercent: 11.4, memoryBytes: 1_020_000_000, processCount: 16, aiProvider: .antigravity, bundlePath: "/Applications/Antigravity.app"),
+            AppResourceSample(name: "Xcode", cpuPercent: 2.4, memoryBytes: 940_000_000, processCount: 6, aiProvider: nil, bundlePath: "/Applications/Xcode.app"),
+            AppResourceSample(name: "Codex", cpuPercent: 0.8, memoryBytes: 410_000_000, processCount: 9, aiProvider: .codex, bundlePath: "/Applications/Codex.app"),
+            AppResourceSample(name: "Slack", cpuPercent: 0.6, memoryBytes: 360_000_000, processCount: 7, aiProvider: nil, bundlePath: "/Applications/Slack.app"),
             AppResourceSample(name: "Claude Code (CLI)", cpuPercent: 1.9, memoryBytes: 220_000_000, processCount: 2, aiProvider: .claude),
-            AppResourceSample(name: "Finder", cpuPercent: 0.2, memoryBytes: 150_000_000, processCount: 1, aiProvider: nil),
-            AppResourceSample(name: "Lumen", cpuPercent: 0.3, memoryBytes: 41_000_000, processCount: 1, aiProvider: nil),
+            AppResourceSample(name: "Finder", cpuPercent: 0.2, memoryBytes: 150_000_000, processCount: 1, aiProvider: nil, bundlePath: "/System/Library/CoreServices/Finder.app"),
+            AppResourceSample(name: "Lumen", cpuPercent: 0.3, memoryBytes: 41_000_000, processCount: 1, aiProvider: nil, bundlePath: "/Applications/Lumen.app"),
         ]
         SystemMonitor.shared.injectPreview(cpu: cpu, memory: mem, used: 12_300_000_000, app: 6_900_000_000, wired: 2_800_000_000,
                                            compressed: 2_600_000_000, cached: 3_100_000_000, swap: 1_200_000_000, swapTotal: 3_200_000_000,
                                            down: down, up: up, apps: apps)
+    }
+
+    @MainActor
+    static func injectScreenTime() {
+        var store = ScreenTimeTracker.Store()
+        let apps: [(String, String, Double)] = [
+            ("com.apple.dt.Xcode", "Xcode", 3.1), ("com.apple.Safari", "Safari", 2.2), ("com.anthropic.claudefordesktop", "Claude", 1.6),
+            ("com.google.antigravity", "Antigravity", 1.3), ("com.tinyspeck.slackmacgap", "Slack", 0.8), ("com.apple.Terminal", "Terminal", 0.7),
+            ("com.apple.finder", "Finder", 0.3), ("com.apple.mail", "Mail", 0.25), ("com.apple.Notes", "Notes", 0.15),
+        ]
+        let factors: [Double] = [0.9, 1.1, 0.7, 0.3, 1.0, 1.2, 0.8]
+        for i in 0..<7 {
+            let day = ScreenTimeTracker.dayKey(Date().addingTimeInterval(-Double(i) * 86_400))
+            for (id, name, h) in apps {
+                store.days[day, default: [:]][id] = h * 3600 * (i == 0 ? 0.72 : factors[i])
+                store.names[id] = name
+            }
+        }
+        ScreenTimeTracker.shared.injectPreview(store)
     }
 }

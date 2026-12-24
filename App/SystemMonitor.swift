@@ -9,6 +9,7 @@ struct AppResourceSample: Identifiable, Sendable {
     var memoryBytes: Int64
     var processCount: Int
     var aiProvider: AIProvider?
+    var bundlePath: String? = nil
 }
 
 enum MemoryPressure: Int, Sendable {
@@ -302,13 +303,20 @@ final class SystemMonitor: ObservableObject {
             guard parts.count == 3, let cpu = Double(parts[0]), let rssKB = Int64(parts[1]) else { continue }
             let path = String(parts[2])
             let name = appName(for: path)
-            var g = groups[name] ?? AppResourceSample(name: name, cpuPercent: 0, memoryBytes: 0, processCount: 0, aiProvider: aiProvider(for: path))
+            var g = groups[name] ?? AppResourceSample(name: name, cpuPercent: 0, memoryBytes: 0, processCount: 0,
+                                                      aiProvider: aiProvider(for: path), bundlePath: bundlePath(for: path))
             g.cpuPercent += cpu
             g.memoryBytes += rssKB * 1024
             g.processCount += 1
             groups[name] = g
         }
         return groups.values.sorted { $0.memoryBytes > $1.memoryBytes }
+    }
+
+    /// Outermost .app bundle in the path, so helpers share their parent app's icon.
+    private nonisolated static func bundlePath(for path: String) -> String? {
+        guard let r = path.range(of: ".app/") ?? (path.hasSuffix(".app") ? path.range(of: ".app", options: .backwards) : nil) else { return nil }
+        return String(path[..<r.upperBound]).replacingOccurrences(of: ".app/", with: ".app")
     }
 
     private nonisolated static func appName(for path: String) -> String {

@@ -6,6 +6,7 @@ import Foundation
 enum DashboardTab: String, CaseIterable, Identifiable {
     case ai = "AI Usage"
     case system = "System"
+    case screenTime = "Screen Time"
     case overview = "Storage"
     case hogs = "Space Hogs"
     case reclaim = "Quick Wins"
@@ -17,6 +18,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         switch self {
         case .ai:       return "sparkles"
         case .system:   return "cpu"
+        case .screenTime: return "hourglass"
         case .overview: return "internaldrive"
         case .hogs:     return "chart.bar.xaxis"
         case .reclaim:  return "wand.and.stars"
@@ -354,6 +356,14 @@ struct AppShowcaseRenderer {
         let hist = DemoData.history
         AIUsageStore.shared.injectPreview(DemoAI.summary())
         DemoAI.injectSystem()
+        DemoAI.injectScreenTime()
+        for (tab, file, scheme) in [(DashboardTab.screenTime, "dashboard-screen-time-dark.png", ColorScheme.dark), (.screenTime, "dashboard-screen-time-light.png", .light),
+                                    (.settings, "dashboard-settings-light.png", .light), (.settings, "dashboard-settings-dark.png", .dark)] {
+            let st = AppState(snapshot: snap, history: hist)
+            st.selectedTab = tab
+            try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: st, onShowOnboarding: {})),
+                          to: shotsDir.appendingPathComponent(file), width: 1136, height: 772, colorScheme: scheme)
+        }
 
         // Full-length AI Usage page for the website (synthetic data)
         for (file, scheme) in [("ai-usage-full-dark.png", ColorScheme.dark), ("ai-usage-full-light.png", .light)] {

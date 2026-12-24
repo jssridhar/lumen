@@ -709,8 +709,8 @@ private struct ToolCard: View {
                 }
                 GridRow {
                     Metric(label: "Last call", value: rate(p.lastCallTokensPerSecond))
-                    Metric(label: "24h speed", value: rate(p.last24h.tokensPerSecond))
-                    Metric(label: "7d speed", value: rate(p.week.tokensPerSecond))
+                    Metric(label: "24h avg", value: rate(p.last24h.tokensPerSecond))
+                    Metric(label: "7d avg", value: rate(p.week.tokensPerSecond))
                     Metric(label: "Sessions", value: "\(p.sessionsToday)")
                 }
             }
@@ -760,7 +760,7 @@ private struct ToolCard: View {
     }
 
     private func rate(_ r: Double?) -> String {
-        r.map { String(format: "%.0f/s", $0) } ?? "–"
+        r.map { String(format: "%.0f tok/s", $0) } ?? "–"
     }
 }
 
@@ -774,7 +774,7 @@ struct SystemPage: View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
                 DPSectionHeader("Now", trailing: "Updates every 3 seconds")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 14, alignment: .top)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)], spacing: 14) {
                     cpuCard
                     memoryCard
                     networkCard
@@ -945,13 +945,9 @@ struct SystemPage: View {
                 ForEach(Array(apps.enumerated()), id: \.offset) { idx, app in
                     HStack(spacing: 12) {
                         HStack(spacing: 8) {
-                            if let p = app.aiProvider {
-                                ToolDot(provider: p, size: 7)
-                            } else {
-                                Circle().fill(DPColors.trackFill(scheme)).frame(width: 7, height: 7)
-                            }
+                            AppIconView(bundlePath: app.bundlePath, size: 18)
                             Text(app.name).lineLimit(1)
-                            if let p = app.aiProvider {
+                            if let p = app.aiProvider, !app.name.hasPrefix(p.title) {
                                 Text(p.title)
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
