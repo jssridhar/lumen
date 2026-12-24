@@ -105,7 +105,7 @@ struct OnboardingView: View {
 
             VStack(spacing: 6) {
                 Text("Instant Mac storage clarity — 100% private.")
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(DPColors.primaryInk(scheme))
                     .multilineTextAlignment(.center)
                 Text("Pinpoints real space hogs, differentiates macOS & VM storage, and puts live APFS metrics on your Desktop & Menu Bar.")
@@ -152,7 +152,7 @@ struct OnboardingView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Folder Access (Optional)")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
                     Text("DiskPulse works immediately in Standard Mode. Grant Full Disk Access only if you want Trash, Mail, and protected folders measured accurately.")
                         .font(.callout)
@@ -239,7 +239,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Add Live Widgets to Your Desktop")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(DPColors.primaryInk(scheme))
                 Text("Keep free space, trend sparklines, and top space hogs visible without opening an app.")
                     .font(.callout)
@@ -263,7 +263,7 @@ struct OnboardingView: View {
                             .rotationEffect(.degrees(-90))
                             .frame(width: 48, height: 48)
                         Text("68G")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
                     }
                     VStack(alignment: .leading, spacing: 6) {
@@ -393,7 +393,7 @@ private struct OnboardingStepLine: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(number)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(AdaptiveTone.info.accent))

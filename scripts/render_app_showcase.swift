@@ -4,20 +4,23 @@ import Foundation
 
 // Preview-only shim types mirroring DiskPulseApp.swift so real SwiftUI views render with 100% DemoData.
 enum DashboardTab: String, CaseIterable, Identifiable {
-    case overview = "Overview"
+    case ai = "AI Usage"
+    case system = "System"
+    case overview = "Storage"
     case hogs = "Space Hogs"
     case reclaim = "Quick Wins"
-    case ai = "AI & System"
-    case settings = "Widget & Settings"
+    case settings = "Settings"
 
     var id: String { rawValue }
+
     var symbol: String {
         switch self {
-        case .overview: return "gauge.with.dots.needle.67percent"
-        case .hogs:     return "chart.bar.fill"
-        case .reclaim:  return "sparkles"
-        case .ai:       return "cpu"
-        case .settings: return "widget.small"
+        case .ai:       return "sparkles"
+        case .system:   return "cpu"
+        case .overview: return "internaldrive"
+        case .hogs:     return "chart.bar.xaxis"
+        case .reclaim:  return "wand.and.stars"
+        case .settings: return "gearshape"
         }
     }
 }

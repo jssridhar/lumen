@@ -1,177 +1,154 @@
 import SwiftUI
 
+/// Menu bar window: a summary of AI spend, CPU, memory, network and disk, in that order.
 struct MenuBarPopoverView: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var state: AppState
+    @ObservedObject private var ai = AIUsageStore.shared
     let onOpenDashboard: (DashboardTab, StorageCategoryKind?) -> Void
 
     var body: some View {
-        let pressureTone = DPColors.pressureTone(for: state.snapshot.usedFraction)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
 
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text("Today")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(DPColors.primaryInk(scheme))
-                        if state.isDemoMode {
-                            DPBadge(text: "Demo", tone: .violet, compact: true)
-                        }
-                    }
-                    Text(Date().formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(DPColors.tertiaryInk(scheme))
-                }
-                Spacer()
-                Button {
-                    state.triggerDeepScan(force: true)
-                    AIUsageStore.shared.refresh()
-                } label: {
-                    Group {
-                        if state.isScanning || AIUsageStore.shared.isScanning {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(DPColors.secondaryInk(scheme))
-                        }
-                    }
-                    .frame(width: 28, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DPColors.cardBorder(scheme), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .help("Refresh disk and AI usage")
+            VStack(alignment: .leading, spacing: 12) {
+                SummaryTiles(state: state, onOpenDashboard: onOpenDashboard)
+                AIPopoverSection { onOpenDashboard(.ai, nil) }
+                Divider()
+                diskSection
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 12)
 
-            SummaryTiles(state: state, onOpenDashboard: onOpenDashboard)
+            Divider()
+            footer
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+        }
+        .frame(width: 360)
+        .background(DPColors.popoverBackground(scheme))
+    }
 
-            AIPopoverSection {
-                onOpenDashboard(.ai, nil)
+    private var header: some View {
+        HStack(spacing: 8) {
+            DPAppGlyph(size: 22)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("DiskPulse")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
-
-            Divider().overlay(DPColors.divider(scheme))
-
-            // Compact disk section
+            if state.isDemoMode {
+                DPBadge(text: "Demo", tone: .violet, compact: true)
+            }
+            Spacer()
             Button {
-                onOpenDashboard(.hogs, nil)
+                state.triggerDeepScan(force: true)
+                ai.refresh()
+            } label: {
+                if state.isScanning || ai.isScanning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.borderless)
+            .frame(width: 24, height: 24)
+            .help("Refresh disk and AI usage")
+        }
+    }
+
+    private var diskSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                onOpenDashboard(.overview, nil)
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text("DISK")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                            .tracking(0.6)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Storage")
+                            .font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Text("\(state.snapshot.volumeName) · \(state.snapshot.pressureLabel)")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(pressureTone.ink(for: scheme))
                         if let d = state.delta {
-                            DPBadge(text: d.formatted, tone: d.bytes >= 0 ? .positive : .critical, compact: true)
+                            Text(d.formatted)
+                                .font(.system(size: 11))
+                                .foregroundStyle(d.bytes >= 0 ? AdaptiveTone.positive.accent : AdaptiveTone.critical.accent)
                         }
+                        Text("\(ByteFmt.format(state.snapshot.freeBytes)) free")
+                            .font(.system(size: 11.5))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
-                    SegmentedStorageBar(snapshot: state.snapshot, height: 8)
+                    SegmentedStorageBar(snapshot: state.snapshot, height: 6)
                     if let hog = state.snapshot.topHogs.first {
                         HStack(spacing: 6) {
-                            Text("Biggest:")
-                                .foregroundStyle(DPColors.tertiaryInk(scheme))
+                            Text("Largest")
+                                .foregroundStyle(.secondary)
                             Text(hog.pinpointedTitle)
-                                .foregroundStyle(DPColors.primaryInk(scheme))
                                 .lineLimit(1)
+                                .truncationMode(.middle)
                             Spacer(minLength: 4)
                             Text(ByteFmt.format(hog.bytes))
                                 .monospacedDigit()
-                                .foregroundStyle(DPColors.secondaryInk(scheme))
+                                .foregroundStyle(.secondary)
                         }
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11.5))
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Open Space Hogs")
 
-            // Reclaimable banner
             if state.snapshot.totalReclaimableBytes >= 200_000_000 {
                 Button {
                     onOpenDashboard(.reclaim, nil)
                 } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(AdaptiveTone.warning.ink(for: scheme))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Reclaimable ~\(ByteFmt.format(state.snapshot.totalReclaimableBytes))")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(AdaptiveTone.warning.ink(for: scheme))
-                            Text(state.snapshot.reclaimables.prefix(3).map { $0.title }.joined(separator: " · "))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(DPColors.secondaryInk(scheme))
-                                .lineLimit(1)
-                        }
+                    HStack(spacing: 6) {
+                        Image(systemName: "wand.and.stars")
+                            .foregroundStyle(AdaptiveTone.warning.accent)
+                        Text("\(ByteFmt.format(state.snapshot.totalReclaimableBytes)) can be reclaimed")
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(AdaptiveTone.warning.ink(for: scheme))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.tertiary)
                     }
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(AdaptiveTone.warning.badgeFill(for: scheme))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(AdaptiveTone.warning.badgeStroke(for: scheme), lineWidth: 1)
-                    )
+                    .font(.system(size: 11.5))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-
-            Divider().overlay(DPColors.divider(scheme))
-
-            // Footer actions
-            HStack(spacing: 8) {
-                Button("Open Dashboard") {
-                    onOpenDashboard(.ai, nil)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-
-                Button("Disk Details") {
-                    onOpenDashboard(.overview, nil)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Spacer()
-
-                Button("Quit") {
-                    state.quitExplicitly()
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .foregroundStyle(DPColors.secondaryInk(scheme))
-            }
-
-            Text(
-                state.isScanning
-                    ? state.scanStatusText
-                    : "Scanned \(ByteFmt.relativeAge(from: state.snapshot.scannedAt)) · took \(String(format: "%.1fs", state.snapshot.scanDurationSeconds))"
-            )
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(DPColors.tertiaryInk(scheme))
-            .lineLimit(1)
         }
-        .padding(16)
-        .frame(width: 380)
-        .background(DPColors.popoverBackground(scheme))
-        .overlay(
-            Rectangle()
-                .strokeBorder(DPColors.popoverBorder(scheme), lineWidth: 1)
-        )
+    }
+
+    private var footer: some View {
+        HStack(spacing: 0) {
+            Button("Open DiskPulse") { onOpenDashboard(.ai, nil) }
+            Spacer()
+            Button("Storage Settings…") { state.openStorageSettings() }
+            Button("Quit") { state.quitExplicitly() }
+        }
+        .buttonStyle(PopoverFooterButtonStyle())
+    }
+}
+
+private struct PopoverFooterButtonStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)))
+            )
+            .onHover { hovering = $0 }
     }
 }
 
@@ -200,7 +177,7 @@ struct SegmentedStorageBar: View {
     }
 }
 
-/// Four headline numbers: CPU, memory, disk and AI spend.
+/// Four headline numbers: AI spend, CPU, memory and disk.
 private struct SummaryTiles: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var state: AppState
@@ -210,58 +187,63 @@ private struct SummaryTiles: View {
 
     var body: some View {
         let today = ai.summary?.allToday
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            tile(title: "AI spend today",
-                 value: today.map { AICostFmt.usd($0.cost) } ?? "…",
-                 detail: today.map { "\(TokFmt.compact($0.total)) tokens · \(TokFmt.compact($0.output)) out" } ?? "Indexing logs",
-                 fraction: nil, tone: .warning) { onOpenDashboard(.ai, nil) }
-            tile(title: "CPU",
-                 value: TokFmt.percent(sys.cpuPercent),
-                 detail: String(format: "Load %.1f · %d cores", sys.loadAverage.0, sys.coreCount),
-                 fraction: sys.cpuPercent / 100, tone: sys.cpuPercent >= 85 ? .critical : (sys.cpuPercent >= 60 ? .warning : .positive)) { onOpenDashboard(.ai, nil) }
-            tile(title: "Memory",
-                 value: "\(ByteFmt.formatCompact(sys.memoryUsedBytes)) / \(ByteFmt.formatCompact(sys.memoryTotalBytes))",
-                 detail: "Pressure \(sys.pressure.label.lowercased()) · swap \(ByteFmt.formatCompact(sys.swapUsedBytes))",
-                 fraction: sys.memoryUsedFraction, tone: sys.pressure.tone) { onOpenDashboard(.ai, nil) }
-            tile(title: "Disk free",
-                 value: ByteFmt.format(state.snapshot.freeBytes),
-                 detail: "\(state.snapshot.usedPercent)% of \(ByteFmt.format(state.snapshot.totalBytes, decimals: 0)) used",
-                 fraction: state.snapshot.usedFraction, tone: DPColors.pressureTone(for: state.snapshot.usedFraction)) { onOpenDashboard(.overview, nil) }
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            GridRow {
+                tile(title: "AI spend today",
+                     value: today.map { AICostFmt.usd($0.cost) } ?? "—",
+                     detail: today.map { "\(TokFmt.compact($0.total)) tokens" } ?? "Indexing…",
+                     fraction: nil, tint: .clear) { onOpenDashboard(.ai, nil) }
+                tile(title: "CPU",
+                     value: TokFmt.percent(sys.cpuPercent),
+                     detail: String(format: "Load %.2f", sys.loadAverage.0),
+                     fraction: sys.cpuPercent / 100,
+                     tint: (sys.cpuPercent >= 85 ? AdaptiveTone.critical : (sys.cpuPercent >= 60 ? .warning : .info)).accent) { onOpenDashboard(.system, nil) }
+            }
+            GridRow {
+                tile(title: "Memory",
+                     value: ByteFmt.format(sys.memoryUsedBytes),
+                     detail: "of \(ByteFmt.format(sys.memoryTotalBytes, decimals: 0)) · \(sys.pressure.label.lowercased())",
+                     fraction: sys.memoryUsedFraction, tint: sys.pressure.tone.accent) { onOpenDashboard(.system, nil) }
+                tile(title: "Disk",
+                     value: ByteFmt.format(state.snapshot.freeBytes),
+                     detail: "free · \(state.snapshot.usedPercent)% used",
+                     fraction: state.snapshot.usedFraction, tint: DPColors.pressureTone(for: state.snapshot.usedFraction).accent) { onOpenDashboard(.overview, nil) }
+            }
         }
     }
 
-    private func tile(title: String, value: String, detail: String, fraction: Double?, tone: AdaptiveTone, action: @escaping () -> Void) -> some View {
+    private func tile(title: String, value: String, detail: String, fraction: Double?, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title.uppercased())
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(0.5)
-                    .foregroundStyle(DPColors.tertiaryInk(scheme))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
                 Text(value)
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .font(.system(size: 18, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(DPColors.primaryInk(scheme))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                if let fraction {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(DPColors.trackFill(scheme))
-                            Capsule().fill(tone.accent).frame(width: max(4, geo.size.width * min(1, max(0, fraction))))
-                        }
-                    }
-                    .frame(height: 4)
+                HStack(spacing: 6) {
+                    Text(detail)
+                        .font(.system(size: 10.5))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                Text(detail)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(fraction == nil ? .clear : DPColors.trackFill(scheme))
+                        Capsule().fill(tint).frame(width: fraction.map { max(3, geo.size.width * min(1, max(0, $0))) } ?? 0)
+                    }
+                }
+                .frame(height: 3)
+                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(DPColors.cardBorder(scheme), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DPColors.cardSurface(scheme)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DPColors.cardBorder(scheme), lineWidth: 0.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

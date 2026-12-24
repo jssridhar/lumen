@@ -75,7 +75,7 @@ private struct SmallDiskPulseView: View {
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
                         Text(ByteFmt.formatCompact(snap.freeBytes))
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -102,7 +102,7 @@ private struct SmallDiskPulseView: View {
                             .fill(slice.kind.color)
                             .frame(width: 5.5, height: 5.5)
                         Text(ByteFmt.formatCompact(slice.bytes))
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -112,11 +112,11 @@ private struct SmallDiskPulseView: View {
                 if let d = entry.delta {
                     let tone: AdaptiveTone = d.bytes >= 0 ? .positive : .critical
                     Text(ByteFmt.formatCompact(d.bytes).hasPrefix("-") ? ByteFmt.formatCompact(d.bytes) : "+\(ByteFmt.formatCompact(d.bytes))")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(tone.ink(for: scheme))
                 } else if snap.totalReclaimableBytes >= 1_000_000_000 {
                     Text("~\(ByteFmt.formatCompact(snap.totalReclaimableBytes))")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(AdaptiveTone.warning.ink(for: scheme))
                 }
             }
@@ -159,7 +159,7 @@ private struct MediumDiskPulseView: View {
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
                         Text(ByteFmt.formatCompact(snap.freeBytes))
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .bold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                             .monospacedDigit()
                             .minimumScaleFactor(0.7)
@@ -173,7 +173,7 @@ private struct MediumDiskPulseView: View {
                 .frame(width: 78, height: 78)
 
                 Text("\(ByteFmt.formatCompact(snap.usedBytes)) / \(ByteFmt.formatCompact(snap.totalBytes))")
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(DPColors.secondaryInk(scheme))
                     .monospacedDigit()
 
@@ -274,7 +274,7 @@ private struct LargeDiskPulseView: View {
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(ByteFmt.format(snap.freeBytes))
-                            .font(.system(size: 27, weight: .bold, design: .rounded))
+                            .font(.system(size: 27, weight: .semibold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -329,7 +329,7 @@ private struct LargeDiskPulseView: View {
                                 .lineLimit(1)
                             Spacer(minLength: 2)
                             Text(ByteFmt.format(slice.bytes))
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(DPColors.secondaryInk(scheme))
                                 .monospacedDigit()
                         }
@@ -380,7 +380,7 @@ private struct LargeDiskPulseView: View {
                             ? "Reclaimable ~\(ByteFmt.format(snap.totalReclaimableBytes))"
                             : "Disk looks tidy"
                     )
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(AdaptiveTone.warning.ink(for: scheme))
                     Text("· " + snap.reclaimables.prefix(2).map { $0.title }.joined(separator: " · "))
                         .font(.system(size: 9.5, weight: .medium))
@@ -472,7 +472,7 @@ private struct CompactBarRow: View {
                 Spacer(minLength: 3)
                 if let badgeText {
                     Text(badgeText)
-                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 7.5, weight: .bold))
                         .foregroundStyle(badgeTone.ink(for: scheme))
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1)
@@ -480,7 +480,7 @@ private struct CompactBarRow: View {
                         .lineLimit(1)
                 }
                 Text(value)
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(DPColors.secondaryInk(scheme))
                     .monospacedDigit()
                 if showFolderIcon {

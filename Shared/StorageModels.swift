@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 
 public enum StorageCategoryKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case media
@@ -60,8 +61,17 @@ public enum StorageCategoryKind: String, Codable, CaseIterable, Identifiable, Se
         }
     }
 
+    /// Apple system colors so the breakdown matches the rest of macOS in light and dark mode.
     public var color: Color {
-        Color(hex: hexColor)
+        switch self {
+        case .media:     return Color(nsColor: .systemPurple)
+        case .work:      return Color(nsColor: .systemBlue)
+        case .developer: return Color(nsColor: .systemOrange)
+        case .caches:    return Color(nsColor: .systemYellow)
+        case .downloads: return Color(nsColor: .systemTeal)
+        case .apps:      return Color(nsColor: .systemIndigo)
+        case .system:    return Color(nsColor: .systemGray)
+        }
     }
 }
 
@@ -112,9 +122,7 @@ public enum SmartHogTag: String, Codable, CaseIterable, Hashable, Identifiable, 
         }
     }
 
-    public var color: Color {
-        Color(hex: hexColor)
-    }
+    public var color: Color { DPColors.tone(for: self).accent }
 }
 
 public extension Color {
@@ -410,13 +418,7 @@ public struct StorageSnapshot: Codable, Sendable {
 
     public var pressureColor: Color {
         let frac = usedFraction
-        if frac < 0.75 {
-            return Color(hex: "#10B981")
-        } else if frac < 0.88 {
-            return Color(hex: "#F59E0B")
-        } else {
-            return Color(hex: "#EF4444")
-        }
+        return DPColors.pressureTone(for: frac).accent
     }
 
     public var pressureLabel: String {

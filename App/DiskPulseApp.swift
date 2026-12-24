@@ -4,21 +4,23 @@ import WidgetKit
 import ServiceManagement
 
 enum DashboardTab: String, CaseIterable, Identifiable {
-    case overview = "Overview"
+    case ai = "AI Usage"
+    case system = "System"
+    case overview = "Storage"
     case hogs = "Space Hogs"
     case reclaim = "Quick Wins"
-    case ai = "AI & System"
-    case settings = "Widget & Settings"
+    case settings = "Settings"
 
     var id: String { rawValue }
 
     var symbol: String {
         switch self {
-        case .overview: return "gauge.with.dots.needle.67percent"
-        case .hogs:     return "chart.bar.fill"
-        case .reclaim:  return "sparkles"
-        case .ai:       return "cpu"
-        case .settings: return "widget.small"
+        case .ai:       return "sparkles"
+        case .system:   return "cpu"
+        case .overview: return "internaldrive"
+        case .hogs:     return "chart.bar.xaxis"
+        case .reclaim:  return "wand.and.stars"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -38,7 +40,7 @@ final class AppState: ObservableObject {
     @Published var history: [HistoryPoint]
     @Published var isScanning: Bool = false
     @Published var scanStatusText: String = "Ready"
-    @Published var selectedTab: DashboardTab = .overview
+    @Published var selectedTab: DashboardTab = .ai
     @Published var selectedCategory: StorageCategoryKind? = nil
     @Published var hasFullDiskAccess: Bool = false
     @Published var isDemoMode: Bool = false
@@ -315,6 +317,7 @@ final class AppState: ObservableObject {
                         stateRef.history = updatedHist
                         stateRef.lastDeepScan = Date()
                         stateRef.isScanning = false
+                        AIUsageScanner.releaseMemory()
                     }
                     stateRef.scanStatusText = statusText
                 }
@@ -631,7 +634,7 @@ struct DiskPulseApp: App {
                 openWindow(id: "onboarding")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .frame(minWidth: 940, minHeight: 620)
+            .frame(minWidth: 900, minHeight: 600)
             .onAppear {
                 state.markDashboardVisible(true)
                 bindHandlers()
@@ -643,8 +646,8 @@ struct DiskPulseApp: App {
                 NSApp.setActivationPolicy(.accessory)
             }
         }
-        .defaultSize(width: 1080, height: 720)
-        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 760)
+        .windowToolbarStyle(.unified)
 
         Window("Welcome to DiskPulse", id: "onboarding") {
             OnboardingView(state: state) {

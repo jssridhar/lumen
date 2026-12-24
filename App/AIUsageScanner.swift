@@ -55,21 +55,70 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable, Sendable {
 
 // MARK: - Cached per-file records
 
-/// One model call. Short keys keep the on-disk cache small.
-struct AIUsageEvent: Codable, Sendable {
+/// One model call, packed into 88 bytes. Optional fields use sentinels (0 or NaN) so the struct stays
+/// trivially copyable and can be written to disk as raw bytes.
+struct AIUsageEvent: Sendable {
     var t: Double   // unix seconds
     var k: UInt64   // dedupe key
-    var m: Int      // index into AIFileRecord.models
-    var p: Int      // index into AIFileRecord.projects, -1 = none
     var i: Int64    // uncached input tokens
     var cr: Int64   // cache read tokens
     var cw: Int64   // cache write tokens
     var o: Int64    // output tokens (incl. reasoning)
-    var d: Double   // wall-clock seconds from request to last streamed chunk, 0 = unknown
-    var n: Int? = nil  // number of calls this event represents (synced hourly buckets), nil = 1
-    var cw1: Int64? = nil   // part of cw that used Anthropic's 1-hour cache (billed higher)
-    var c: Double? = nil    // Kiro credits
-    var usd: Double? = nil  // cost reported by the tool itself (OpenCode, Kiro, synced buckets)
+    private var _cw1: Int64 = 0
+    private var _usd: Double = .nan
+    private var _d: Float = 0
+    private var _c: Float = 0
+    private var _n: UInt32 = 0
+    private var _m: Int32 = 0
+    private var _p: Int32 = -1
+
+    init(t: Double, k: UInt64, m: Int, p: Int, i: Int64, cr: Int64, cw: Int64, o: Int64, d: Double,
+         n: Int? = nil, cw1: Int64? = nil, c: Double? = nil, usd: Double? = nil) {
+        self.t = t; self.k = k; self.i = i; self.cr = cr; self.cw = cw; self.o = o
+        self.m = m; self.p = p; self.d = d; self.n = n; self.cw1 = cw1; self.c = c; self.usd = usd
+    }
+
+    /// Index into AIFileRecord.models.
+    var m: Int { get { Int(_m) } set { _m = Int32(clamping: newValue) } }
+    /// Index into AIFileRecord.projects, -1 = none.
+    var p: Int { get { Int(_p) } set { _p = Int32(clamping: newValue) } }
+    /// Seconds from request to last streamed chunk, 0 = unknown.
+    var d: Double { get { Double(_d) } set { _d = Float(newValue) } }
+    /// Calls this event stands for (synced hourly buckets); nil = 1.
+    var n: Int? { get { _n == 0 ? nil : Int(_n) } set { _n = newValue.map { UInt32(clamping: $0) } ?? 0 } }
+    /// Part of cw written to Anthropic's 1-hour cache (billed higher).
+    var cw1: Int64? { get { _cw1 == 0 ? nil : _cw1 } set { _cw1 = newValue ?? 0 } }
+    /// Kiro credits.
+    var c: Double? { get { _c == 0 ? nil : Double(_c) } set { _c = Float(newValue ?? 0) } }
+    /// Cost reported by the tool itself (OpenCode, Kiro, synced buckets).
+    var usd: Double? { get { _usd.isNaN ? nil : _usd } set { _usd = newValue ?? .nan } }
+}
+
+/// Only used for the small multi-Mac sync export; the local cache stores events as raw bytes.
+extension AIUsageEvent: Codable {
+    private enum CodingKeys: String, CodingKey { case t, k, m, p, i, cr, cw, o, d, n, cw1, c, usd }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            t: try c.decode(Double.self, forKey: .t), k: try c.decode(UInt64.self, forKey: .k),
+            m: try c.decode(Int.self, forKey: .m), p: try c.decode(Int.self, forKey: .p),
+            i: try c.decode(Int64.self, forKey: .i), cr: try c.decode(Int64.self, forKey: .cr),
+            cw: try c.decode(Int64.self, forKey: .cw), o: try c.decode(Int64.self, forKey: .o),
+            d: try c.decode(Double.self, forKey: .d),
+            n: try c.decodeIfPresent(Int.self, forKey: .n), cw1: try c.decodeIfPresent(Int64.self, forKey: .cw1),
+            c: try c.decodeIfPresent(Double.self, forKey: .c), usd: try c.decodeIfPresent(Double.self, forKey: .usd)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(t, forKey: .t); try c.encode(k, forKey: .k); try c.encode(m, forKey: .m); try c.encode(p, forKey: .p)
+        try c.encode(i, forKey: .i); try c.encode(cr, forKey: .cr); try c.encode(cw, forKey: .cw); try c.encode(o, forKey: .o)
+        try c.encode(d, forKey: .d)
+        try c.encodeIfPresent(n, forKey: .n); try c.encodeIfPresent(cw1, forKey: .cw1)
+        try c.encodeIfPresent(self.c, forKey: .c); try c.encodeIfPresent(usd, forKey: .usd)
+    }
 }
 
 struct AIRateWindow: Codable, Sendable {
@@ -96,16 +145,20 @@ struct AIFileRecord: Codable, Sendable {
     var projects: [String]
     var events: [AIUsageEvent]
     var rateLimits: AIRateLimits?
+    /// Claude transcripts are append-only: bytes already parsed and the last prompt time, so a grown file resumes.
+    var parsedBytes: Int64 = 0
+    var lastInputTs: Double? = nil
 }
 
-struct AIUsageCache: Codable {
-    static let currentVersion = 5
+struct AIUsageCache {
+    static let currentVersion = 6
     var version: Int = AIUsageCache.currentVersion
     var files: [String: AIFileRecord] = [:]
     /// Antigravity stores a numeric model enum per call; display names come from gen_metadata.
     var antigravityModelNames: [String: String] = [:]
     /// Model IDs (e.g. "gemini-4-neon") for the same enums, used for pricing.
     var antigravityModelIDs: [String: String] = [:]
+    var dirty = false
 }
 
 // MARK: - Summary models (what the UI reads)
@@ -264,7 +317,10 @@ enum AIUsageScanner {
             }
             let parsed: AIFileRecord?
             switch c.provider {
-            case .claude:      parsed = parseClaude(path: c.path)
+            case .claude:
+                let previous = cache.files[c.path]
+                let canResume = previous.map { $0.parsedBytes > 0 && c.size >= $0.parsedBytes } ?? false
+                parsed = parseClaude(path: c.path, resume: canResume ? previous : nil)
             case .codex:       parsed = parseCodex(path: c.path)
             case .antigravity: parsed = parseAntigravity(path: c.path, modelNames: &cache.antigravityModelNames, modelIDs: &cache.antigravityModelIDs)
             case .kiro:        parsed = parseKiro(path: c.path)
@@ -275,9 +331,11 @@ enum AIUsageScanner {
             rec.mtime = c.mtime
             rec.source = c.source
             cache.files[c.path] = rec
+            cache.dirty = true
         }
+        let changed = cache.files.count != seen.count || cache.dirty
         cache.files = cache.files.filter { seen.contains($0.key) }
-        saveCache(cache)
+        if changed { saveCache(cache) }
 
         var merged = cache
         var syncStatus: String?
@@ -289,6 +347,11 @@ enum AIUsageScanner {
         summary.scanSeconds = Date().timeIntervalSince(started)
         summary.filesIndexed = candidates.count
         return summary
+    }
+
+    /// Hands freed heap pages back to macOS so the app's footprint drops after a scan.
+    static func releaseMemory() {
+        malloc_zone_pressure_relief(nil, 0)
     }
 
     // MARK: Discovery
@@ -368,26 +431,33 @@ enum AIUsageScanner {
 
     // MARK: Claude Code
 
-    private static func parseClaude(path: String) -> AIFileRecord? {
+    private static func parseClaude(path: String, resume: AIFileRecord?) -> AIFileRecord? {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return nil }
-        var rec = AIFileRecord(provider: .claude, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
-        var modelIdx: [String: Int] = [:]
-        var projectIdx: [String: Int] = [:]
-        var eventByKey: [UInt64: Int] = [:]
+        var rec = resume ?? AIFileRecord(provider: .claude, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
+        var modelIdx = Dictionary(rec.models.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        var projectIdx = Dictionary(rec.projects.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        var eventByKey = Dictionary(rec.events.enumerated().map { ($1.k, $0) }, uniquingKeysWith: { a, _ in a })
         var startByKey: [UInt64: Double] = [:]
-        var lastInputTs: Double?
+        var lastInputTs = rec.lastInputTs
 
-        forEachJSONLine(data) { obj in
-            let ts = (obj["timestamp"] as? String).flatMap(parseISO8601)
-            let type = obj["type"] as? String
-            if type == "user" {
-                if let ts { lastInputTs = ts }
+        let consumed = forEachLine(data, from: Int(rec.parsedBytes)) { line in
+            let isAssistant = Bytes.contains(line, "\"usage\"") && Bytes.contains(line, "\"type\":\"assistant\"")
+            if !isAssistant {
+                // Prompts and tool results only matter for their timestamp; skip the (often huge) JSON parse.
+                if Bytes.contains(line, "\"type\":\"user\""), let ts = Bytes.timestamp(in: line, last: true) {
+                    lastInputTs = ts
+                }
                 return
             }
-            guard type == "assistant",
+            guard let obj = Bytes.json(line) else { return }
+            if obj["type"] as? String == "user" {
+                if let ts = (obj["timestamp"] as? String).flatMap(parseISO8601) { lastInputTs = ts }
+                return
+            }
+            guard obj["type"] as? String == "assistant",
                   let msg = obj["message"] as? [String: Any],
                   let usage = msg["usage"] as? [String: Any],
-                  let ts else { return }
+                  let ts = (obj["timestamp"] as? String).flatMap(parseISO8601) else { return }
             let model = msg["model"] as? String ?? "unknown"
             if model == "<synthetic>" { return }
             let key = fnv1a("\(msg["id"] as? String ?? ""):\(obj["requestId"] as? String ?? "")")
@@ -426,6 +496,8 @@ enum AIUsageScanner {
                 o: output, d: d, cw1: cw1h > 0 ? cw1h : nil
             ))
         }
+        rec.parsedBytes = Int64(consumed)
+        rec.lastInputTs = lastInputTs
         return rec
     }
 
@@ -462,7 +534,18 @@ enum AIUsageScanner {
             return (d > 0 && d <= maxGenSeconds) ? d : 0
         }
 
-        forEachJSONLine(data) { obj in
+        forEachLine(data, from: 0) { line in
+            // Codex lines start with {"timestamp":...}. Inputs only matter for their time.
+            let isInput = Bytes.contains(line, "\"function_call_output\"") || Bytes.contains(line, "\"custom_tool_call_output\"")
+                || Bytes.contains(line, "\"user_message\"") || Bytes.contains(line, "\"task_started\"")
+                || (Bytes.contains(line, "\"response_item\"") && Bytes.contains(line, "\"role\":\"user\""))
+            let needsJSON = Bytes.contains(line, "\"token_usage_record\"") || Bytes.contains(line, "\"token_count\"")
+                || Bytes.contains(line, "\"session_meta\"") || Bytes.contains(line, "\"turn_context\"")
+            if isInput && !needsJSON {
+                if let ts = Bytes.timestamp(in: line, last: false) { lastInputTs = ts }
+                return
+            }
+            guard needsJSON, let obj = Bytes.json(line) else { return }
             guard let type = obj["type"] as? String else { return }
             let payload = obj["payload"] as? [String: Any] ?? [:]
             let ts = (obj["timestamp"] as? String).flatMap(parseISO8601)
@@ -880,37 +963,109 @@ enum AIUsageScanner {
 
     // MARK: Cache I/O
 
+    /// Binary cache: "DPAI" + version + JSON metadata length + JSON metadata + raw event bytes for each file.
+    /// Events are copied straight into arrays, so loading 150k calls costs one memcpy instead of a JSON decode.
+    private struct FileMeta: Codable {
+        var path: String
+        var provider: AIProvider
+        var source: String?
+        var size: Int64
+        var mtime: Double
+        var models: [String]
+        var projects: [String]
+        var rateLimits: AIRateLimits?
+        var parsedBytes: Int64
+        var lastInputTs: Double?
+        var eventCount: Int
+    }
+
+    private struct CacheMeta: Codable {
+        var files: [FileMeta]
+        var antigravityModelNames: [String: String]
+        var antigravityModelIDs: [String: String]
+    }
+
+    private static let cacheMagic: UInt32 = 0x4941_5044 // "DPAI"
+
     private static func loadCache() -> AIUsageCache {
-        guard let data = try? Data(contentsOf: cacheURL),
-              let cache = try? JSONDecoder().decode(AIUsageCache.self, from: data),
-              cache.version == AIUsageCache.currentVersion else { return AIUsageCache() }
-        return cache
+        guard let data = try? Data(contentsOf: cacheURL, options: .alwaysMapped), data.count > 16 else { return AIUsageCache() }
+        return data.withUnsafeBytes { raw -> AIUsageCache in
+            guard raw.loadUnaligned(fromByteOffset: 0, as: UInt32.self) == cacheMagic,
+                  raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self) == UInt32(AIUsageCache.currentVersion) else { return AIUsageCache() }
+            let metaLen = Int(raw.loadUnaligned(fromByteOffset: 8, as: UInt64.self))
+            guard 16 + metaLen <= raw.count,
+                  let meta = try? JSONDecoder().decode(CacheMeta.self, from: Data(raw[16..<(16 + metaLen)])) else { return AIUsageCache() }
+            var cache = AIUsageCache()
+            cache.antigravityModelNames = meta.antigravityModelNames
+            cache.antigravityModelIDs = meta.antigravityModelIDs
+            let stride = MemoryLayout<AIUsageEvent>.stride
+            var offset = 16 + metaLen
+            for f in meta.files {
+                let bytes = f.eventCount * stride
+                guard offset + bytes <= raw.count else { return AIUsageCache() }
+                let events = [AIUsageEvent](unsafeUninitializedCapacity: f.eventCount) { buf, count in
+                    if bytes > 0 {
+                        memcpy(buf.baseAddress!, raw.baseAddress!.advanced(by: offset), bytes)
+                    }
+                    count = f.eventCount
+                }
+                offset += bytes
+                cache.files[f.path] = AIFileRecord(provider: f.provider, source: f.source, host: nil, size: f.size, mtime: f.mtime,
+                                                   models: f.models, projects: f.projects, events: events, rateLimits: f.rateLimits,
+                                                   parsedBytes: f.parsedBytes, lastInputTs: f.lastInputTs)
+            }
+            return cache
+        }
     }
 
     private static func saveCache(_ cache: AIUsageCache) {
         let url = cacheURL
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(cache) {
-            try? data.write(to: url, options: .atomic)
+        let ordered = cache.files.sorted { $0.key < $1.key }
+        let meta = CacheMeta(
+            files: ordered.map { path, r in
+                FileMeta(path: path, provider: r.provider, source: r.source, size: r.size, mtime: r.mtime, models: r.models,
+                         projects: r.projects, rateLimits: r.rateLimits, parsedBytes: r.parsedBytes, lastInputTs: r.lastInputTs,
+                         eventCount: r.events.count)
+            },
+            antigravityModelNames: cache.antigravityModelNames,
+            antigravityModelIDs: cache.antigravityModelIDs
+        )
+        guard let metaData = try? JSONEncoder().encode(meta) else { return }
+        var out = Data()
+        out.reserveCapacity(16 + metaData.count + ordered.reduce(0) { $0 + $1.value.events.count } * MemoryLayout<AIUsageEvent>.stride)
+        withUnsafeBytes(of: cacheMagic.littleEndian) { out.append(contentsOf: $0) }
+        withUnsafeBytes(of: UInt32(AIUsageCache.currentVersion).littleEndian) { out.append(contentsOf: $0) }
+        withUnsafeBytes(of: UInt64(metaData.count).littleEndian) { out.append(contentsOf: $0) }
+        out.append(metaData)
+        for (_, r) in ordered {
+            r.events.withUnsafeBytes { out.append(contentsOf: $0) }
         }
+        try? out.write(to: url, options: .atomic)
     }
 
     // MARK: Helpers
 
-    private static func forEachJSONLine(_ data: Data, _ body: ([String: Any]) -> Void) {
-        let newline = UInt8(ascii: "\n")
-        var start = data.startIndex
-        let end = data.endIndex
-        while start < end {
-            let lineEnd = data[start..<end].firstIndex(of: newline) ?? end
-            if lineEnd > start {
-                autoreleasepool {
-                    if let obj = try? JSONSerialization.jsonObject(with: data[start..<lineEnd]) as? [String: Any] {
-                        body(obj)
-                    }
-                }
+    /// Calls body for each complete line from `offset`. Returns the byte offset after the last newline seen,
+    /// so a partially written final line is picked up on the next pass.
+    @discardableResult
+    private static func forEachLine(_ data: Data, from offset: Int, _ body: (UnsafeRawBufferPointer) -> Void) -> Int {
+        data.withUnsafeBytes { raw -> Int in
+            guard let base = raw.baseAddress, offset < raw.count else { return max(offset, 0) }
+            var start = offset
+            let n = raw.count
+            while start < n {
+                guard let nl = memchr(base + start, 0x0A, n - start) else { break }
+                let end = base.distance(to: UnsafeRawPointer(nl))
+                if end > start { body(UnsafeRawBufferPointer(start: base + start, count: end - start)) }
+                start = end + 1
             }
-            start = lineEnd + 1
+            // A file that doesn't end in a newline (Codex, OpenCode exports) still gets its last line parsed.
+            if start < n && n - start > 1 && raw[n - 1] == UInt8(ascii: "}") {
+                body(UnsafeRawBufferPointer(start: base + start, count: n - start))
+                return n
+            }
+            return start
         }
     }
 
@@ -1129,5 +1284,46 @@ enum AIUsageSync {
             }
         }
         return others.isEmpty ? "Sync on · no other Macs yet" : "Synced with " + others.sorted().joined(separator: ", ")
+    }
+}
+
+// MARK: - Byte-level line helpers
+
+enum Bytes {
+    static func contains(_ line: UnsafeRawBufferPointer, _ needle: StaticString) -> Bool {
+        guard let base = line.baseAddress else { return false }
+        return memmem(base, line.count, needle.utf8Start, needle.utf8CodeUnitCount) != nil
+    }
+
+    /// Parses one line without copying it.
+    static func json(_ line: UnsafeRawBufferPointer) -> [String: Any]? {
+        guard let base = line.baseAddress else { return nil }
+        return autoreleasepool {
+            let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: base), count: line.count, deallocator: .none)
+            return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        }
+    }
+
+    /// Value of the first (or last) `"timestamp":"..."` in the line.
+    static func timestamp(in line: UnsafeRawBufferPointer, last: Bool) -> Double? {
+        let key: StaticString = "\"timestamp\":\""
+        guard let base = line.baseAddress else { return nil }
+        var found: UnsafeRawPointer?
+        var cursor = base
+        var remaining = line.count
+        while remaining > 0, let hit = memmem(cursor, remaining, key.utf8Start, key.utf8CodeUnitCount) {
+            found = UnsafeRawPointer(hit)
+            if !last { break }
+            let advance = cursor.distance(to: UnsafeRawPointer(hit)) + key.utf8CodeUnitCount
+            cursor = cursor.advanced(by: advance)
+            remaining -= advance
+        }
+        guard let f = found else { return nil }
+        let valueStart = f.advanced(by: key.utf8CodeUnitCount)
+        let maxLen = min(40, base.advanced(by: line.count) - valueStart)
+        guard maxLen > 0, let quote = memchr(valueStart, 0x22, maxLen) else { return nil }
+        let len = valueStart.distance(to: UnsafeRawPointer(quote))
+        let str = String(decoding: UnsafeRawBufferPointer(start: valueStart, count: len), as: UTF8.self)
+        return AIUsageScanner.parseISO8601(str)
     }
 }

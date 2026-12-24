@@ -41,6 +41,7 @@ final class AIUsageStore: ObservableObject {
             let result = AIUsageScanner.run(syncFolder: folder) { text in
                 Task { @MainActor in AIUsageStore.shared.statusText = text }
             }
+            AIUsageScanner.releaseMemory()
             await MainActor.run {
                 let store = AIUsageStore.shared
                 store.summary = result
@@ -153,29 +154,19 @@ enum TokFmt {
     }
 }
 
-// MARK: - Small building blocks
+// MARK: - Building blocks
 
-private struct SectionLabel: View {
-    @Environment(\.colorScheme) private var scheme
-    let text: String
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 10, weight: .bold))
-            .tracking(0.6)
-            .foregroundStyle(DPColors.tertiaryInk(scheme))
-    }
-}
-
-private struct MiniBar: View {
+private struct Meter: View {
     @Environment(\.colorScheme) private var scheme
     let fraction: Double
-    let tone: AdaptiveTone
-    var height: CGFloat = 6
+    var tint: Color
+    var height: CGFloat = 4
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(DPColors.trackFill(scheme))
-                Capsule().fill(tone.accent).frame(width: max(height, geo.size.width * min(1, max(0, fraction))))
+                Capsule().fill(tint).frame(width: max(height, geo.size.width * min(1, max(0, fraction))))
             }
         }
         .frame(height: height)
@@ -184,34 +175,85 @@ private struct MiniBar: View {
 
 private struct Sparkline: View {
     let values: [Double]
-    let tone: AdaptiveTone
+    let tint: Color
     var maxValue: Double = 100
+
     var body: some View {
         Chart {
             ForEach(Array(values.enumerated()), id: \.offset) { idx, v in
                 AreaMark(x: .value("t", idx), y: .value("v", v))
-                    .foregroundStyle(tone.accent.opacity(0.18))
+                    .foregroundStyle(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.0)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("t", idx), y: .value("v", v))
-                    .foregroundStyle(tone.accent)
-                    .lineStyle(StrokeStyle(lineWidth: 1.6))
+                    .foregroundStyle(tint)
+                    .lineStyle(StrokeStyle(lineWidth: 1.4))
                     .interpolationMethod(.monotone)
             }
         }
-        .chartYScale(domain: 0...maxValue)
+        .chartYScale(domain: 0...max(maxValue, 0.0001))
         .chartXScale(domain: 0...max(1, SystemMonitor.historyLength - 1))
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
     }
 }
 
-private func limitTone(_ pct: Double) -> AdaptiveTone {
-    pct >= 90 ? .critical : (pct >= 70 ? .warning : .positive)
+/// Label above, value below. The basic unit of every card.
+private struct Metric: View {
+    let label: String
+    let value: String
+    var valueSize: CGFloat = 13
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: valueSize, weight: .medium))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
 }
 
-private func cpuTone(_ pct: Double) -> AdaptiveTone {
-    pct >= 85 ? .critical : (pct >= 60 ? .warning : .positive)
+private struct ToolDot: View {
+    let provider: AIProvider
+    var size: CGFloat = 8
+    var body: some View {
+        Circle().fill(provider.tone.accent).frame(width: size, height: size)
+    }
 }
+
+private struct TableHeader: View {
+    let columns: [(String, CGFloat?)]   // nil width = flexible, leading aligned
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(Array(columns.enumerated()), id: \.offset) { _, col in
+                if let w = col.1 {
+                    Text(col.0).frame(width: w, alignment: .trailing)
+                } else {
+                    Text(col.0).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.secondary)
+        .padding(.bottom, 6)
+    }
+}
+
+private func limitTint(_ pct: Double) -> Color {
+    (pct >= 90 ? AdaptiveTone.critical : (pct >= 70 ? .warning : .positive)).accent
+}
+
+private func loadTint(_ pct: Double) -> Color {
+    (pct >= 85 ? AdaptiveTone.critical : (pct >= 60 ? .warning : .info)).accent
+}
+
+private let chartDomain = AIProvider.allCases.map(\.title)
+private let chartRange = AIProvider.allCases.map(\.tone.accent)
 
 // MARK: - Menu bar section
 
@@ -222,363 +264,130 @@ struct AIPopoverSection: View {
     let onOpen: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "network")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(AdaptiveTone.info.accent)
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.down").font(.system(size: 9, weight: .bold))
-                    Text(NetFmt.rate(sys.netDownBytesPerSec))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Label {
+                    Text(NetFmt.rate(sys.netDownBytesPerSec)).monospacedDigit()
+                } icon: {
+                    Image(systemName: "arrow.down").foregroundStyle(AdaptiveTone.info.accent)
                 }
-                .foregroundStyle(AdaptiveTone.info.ink(for: scheme))
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.up").font(.system(size: 9, weight: .bold))
-                    Text(NetFmt.rate(sys.netUpBytesPerSec))
+                Label {
+                    Text(NetFmt.rate(sys.netUpBytesPerSec)).monospacedDigit()
+                } icon: {
+                    Image(systemName: "arrow.up").foregroundStyle(AdaptiveTone.violet.accent)
                 }
-                .foregroundStyle(AdaptiveTone.violet.ink(for: scheme))
                 Spacer(minLength: 4)
                 if let iface = sys.netInterface {
                     Text([iface, sys.netAddress].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(DPColors.tertiaryInk(scheme))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
-            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .padding(.vertical, 6)
-            .padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DPColors.cardBorder(scheme), lineWidth: 1))
+            .font(.system(size: 11.5))
+            .labelStyle(TightLabelStyle())
 
-            HStack {
-                SectionLabel(text: "AI today")
+            Divider()
+
+            HStack(alignment: .firstTextBaseline) {
+                Text("AI Usage")
+                    .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 if ai.isScanning { ProgressView().controlSize(.mini) }
-                if let s = ai.summary {
-                    Text("\(AICostFmt.usd(s.allToday.cost)) · \(TokFmt.compact(s.allToday.total)) tokens")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DPColors.tertiaryInk(scheme))
-                }
             }
-            .padding(.top, 2)
 
             if let s = ai.summary {
-                ForEach(s.providers.filter(\.hasData)) { p in
-                    Button(action: onOpen) { row(p) }.buttonStyle(.plain)
+                let active = s.providers.filter { $0.hasData }
+                if active.isEmpty {
+                    Text("No AI activity in the last 30 days.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 0) {
+                    ForEach(active) { p in
+                        Button(action: onOpen) { row(p) }
+                            .buttonStyle(.plain)
+                    }
                 }
             } else {
                 Text(ai.statusText)
-                    .font(.caption)
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func gauge(title: String, value: String, fraction: Double, tone: AdaptiveTone) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-                Spacer(minLength: 2)
-                Text(value)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(DPColors.primaryInk(scheme))
-                    .lineLimit(1)
-            }
-            MiniBar(fraction: fraction, tone: tone, height: 5)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func row(_ p: AIProviderSummary) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: p.provider.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(p.provider.tone.accent)
-                .frame(width: 16)
+            ToolDot(provider: p.provider, size: 7)
             Text(p.provider.title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(DPColors.primaryInk(scheme))
-            Text("\(AICostFmt.usd(p.today.cost)) · \(TokFmt.compact(p.today.total))")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(DPColors.secondaryInk(scheme))
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            if let r = p.last24h.tokensPerSecond {
-                DPBadge(text: TokFmt.rate(r), tone: .neutral, compact: true)
-            }
+                .font(.system(size: 12.5))
+            Spacer(minLength: 6)
             if let w = p.limits?.primary {
-                DPBadge(text: "\(TokFmt.windowName(w.windowMinutes)) \(TokFmt.percent(w.usedPercent))", tone: limitTone(w.usedPercent), compact: true)
+                Text("\(TokFmt.windowName(w.windowMinutes)) \(TokFmt.percent(w.usedPercent))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(limitTint(w.usedPercent))
             }
+            if let r = p.last24h.tokensPerSecond {
+                Text(String(format: "%.0f tok/s", r))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 62, alignment: .trailing)
+            }
+            Text(TokFmt.compact(p.today.total))
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+            Text(AICostFmt.usd(p.today.cost))
+                .font(.system(size: 12.5, weight: .medium))
+                .frame(width: 54, alignment: .trailing)
         }
+        .monospacedDigit()
         .padding(.vertical, 5)
-        .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DPColors.cardBorder(scheme), lineWidth: 1))
         .contentShape(Rectangle())
     }
 }
 
-// MARK: - Dashboard tab
+private struct TightLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon.font(.system(size: 9, weight: .bold))
+            configuration.title
+        }
+    }
+}
 
-struct AISystemDashboardSection: View {
+// MARK: - AI Usage page
+
+struct AIUsagePage: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var ai = AIUsageStore.shared
-    @ObservedObject var sys = SystemMonitor.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            header
-            systemRow
-            appsRow
+        VStack(alignment: .leading, spacing: 24) {
             if let s = ai.summary {
-                totalsStrip(s)
-                providerCards(s)
-                chartsRow(s)
-                modelSpeedTable(s)
-                HStack(alignment: .top, spacing: 14) {
-                    projectsCard(s)
-                    sourcesCard(s)
+                spendCard(s)
+                toolsSection(s)
+                trendsSection(s)
+                modelsSection(s)
+                HStack(alignment: .top, spacing: 16) {
+                    projectsSection(s)
+                    sourcesSection(s)
                 }
-                methodNote
+                footnote
             } else {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(ai.statusText).foregroundStyle(DPColors.secondaryInk(scheme))
+                    Text(ai.statusText).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .dpCard()
             }
         }
-        .onAppear { sys.setProcessViewerVisible(true) }
-        .onDisappear { sys.setProcessViewerVisible(false) }
     }
 
-    // MARK: Header
+    // MARK: Spend
 
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("AI & System")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(DPColors.primaryInk(scheme))
-                Text(ai.statusText)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button {
-                ai.refresh()
-            } label: {
-                HStack(spacing: 6) {
-                    if ai.isScanning { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.clockwise") }
-                    Text(ai.isScanning ? "Indexing…" : "Refresh")
-                }
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(ai.isScanning)
-        }
-    }
-
-    // MARK: System
-
-    private var systemRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SectionLabel(text: "CPU")
-                    Spacer()
-                    Text("\(sys.coreCount) cores")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(DPColors.tertiaryInk(scheme))
-                }
-                Text(TokFmt.percent(sys.cpuPercent))
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(cpuTone(sys.cpuPercent).ink(for: scheme))
-                Sparkline(values: sys.cpuHistory, tone: cpuTone(sys.cpuPercent))
-                    .frame(height: 44)
-                Text(String(format: "Load %.2f · %.2f · %.2f", sys.loadAverage.0, sys.loadAverage.1, sys.loadAverage.2))
-                    .font(.system(size: 11, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard()
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SectionLabel(text: "Memory")
-                    Spacer()
-                    DPBadge(text: "Pressure: \(sys.pressure.label)", tone: sys.pressure.tone, compact: true)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(ByteFmt.format(sys.memoryUsedBytes))
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(DPColors.primaryInk(scheme))
-                    Text("of \(ByteFmt.format(sys.memoryTotalBytes, decimals: 0))")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(DPColors.secondaryInk(scheme))
-                }
-                Sparkline(values: sys.memoryHistory, tone: sys.pressure.tone)
-                    .frame(height: 44)
-                HStack(spacing: 12) {
-                    memStat("App", sys.appMemoryBytes)
-                    memStat("Wired", sys.wiredBytes)
-                    memStat("Compressed", sys.compressedBytes)
-                    memStat("Cached", sys.cachedFilesBytes)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard()
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SectionLabel(text: "Network")
-                    Spacer()
-                    if let iface = sys.netInterface {
-                        Text([iface, sys.netAddress].compactMap { $0 }.joined(separator: " · "))
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                            .lineLimit(1)
-                    }
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("↓ \(NetFmt.rate(sys.netDownBytesPerSec))")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .foregroundStyle(AdaptiveTone.info.ink(for: scheme))
-                        Text(NetFmt.mbps(sys.netDownBytesPerSec))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("↑ \(NetFmt.rate(sys.netUpBytesPerSec))")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .foregroundStyle(AdaptiveTone.violet.ink(for: scheme))
-                        Text(NetFmt.mbps(sys.netUpBytesPerSec))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    }
-                }
-                .monospacedDigit()
-                let peak = max(1, (sys.netDownHistory + sys.netUpHistory).max() ?? 1)
-                ZStack {
-                    Sparkline(values: sys.netDownHistory, tone: .info, maxValue: peak)
-                    Sparkline(values: sys.netUpHistory, tone: .violet, maxValue: peak)
-                }
-                .frame(height: 44)
-                Text("Since boot: ↓ \(ByteFmt.format(Int64(sys.netReceivedSinceBoot))) · ↑ \(ByteFmt.format(Int64(sys.netSentSinceBoot)))")
-                    .font(.system(size: 11, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard()
-
-            VStack(alignment: .leading, spacing: 10) {
-                SectionLabel(text: "Swap & uptime")
-                Text(ByteFmt.format(sys.swapUsedBytes))
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(sys.swapUsedBytes > 4_000_000_000 ? AdaptiveTone.warning.ink(for: scheme) : DPColors.primaryInk(scheme))
-                MiniBar(fraction: sys.swapTotalBytes > 0 ? Double(sys.swapUsedBytes) / Double(sys.swapTotalBytes) : 0,
-                        tone: sys.swapUsedBytes > 4_000_000_000 ? .warning : .neutral)
-                Text("of \(ByteFmt.format(sys.swapTotalBytes)) swap file")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-                Text("Up \(uptimeText(sys.uptime))")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-            }
-            .frame(width: 170, alignment: .leading)
-            .dpCard()
-        }
-    }
-
-    private func memStat(_ label: String, _ bytes: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(DPColors.tertiaryInk(scheme))
-            Text(ByteFmt.formatCompact(bytes))
-                .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(DPColors.primaryInk(scheme))
-        }
-    }
-
-    private func uptimeText(_ t: TimeInterval) -> String {
-        let s = Int(t)
-        let d = s / 86_400, h = (s % 86_400) / 3600, m = (s % 3600) / 60
-        return d > 0 ? "\(d)d \(h)h" : "\(h)h \(m)m"
-    }
-
-    // MARK: Apps
-
-    private var appsRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            appList(title: "AI apps right now", apps: sys.aiApps, empty: "No Claude, Codex or Antigravity processes running.")
-            appList(title: "Top apps by memory", apps: Array(sys.topApps.prefix(8)), empty: "Sampling…")
-        }
-    }
-
-    private func appList(title: String, apps: [AppResourceSample], empty: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                SectionLabel(text: title)
-                Spacer()
-                Text("CPU · RAM")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(DPColors.tertiaryInk(scheme))
-            }
-            if apps.isEmpty {
-                Text(empty)
-                    .font(.caption)
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-            }
-            ForEach(apps) { app in
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(app.aiProvider?.tone.accent ?? DPColors.borderStrong(scheme))
-                        .frame(width: 7, height: 7)
-                    Text(app.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(DPColors.primaryInk(scheme))
-                        .lineLimit(1)
-                    if app.processCount > 1 {
-                        Text("\(app.processCount) procs")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    }
-                    Spacer(minLength: 6)
-                    Text(String(format: "%.0f%%", app.cpuPercent))
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(cpuTone(app.cpuPercent / Double(max(1, sys.coreCount))).ink(for: scheme))
-                        .frame(width: 44, alignment: .trailing)
-                    Text(ByteFmt.format(app.memoryBytes))
-                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(DPColors.primaryInk(scheme))
-                        .frame(width: 70, alignment: .trailing)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dpCard()
-    }
-
-    // MARK: Totals
-
-    private func totalsStrip(_ s: AIUsageSummary) -> some View {
+    private func spendCard(_ s: AIUsageSummary) -> some View {
         func sum(_ key: KeyPath<AIProviderSummary, AITokenTotals>) -> AITokenTotals {
             s.providers.reduce(into: AITokenTotals()) { acc, p in
                 let t = p[keyPath: key]
@@ -587,414 +396,592 @@ struct AISystemDashboardSection: View {
             }
         }
         let periods: [(String, AITokenTotals)] = [("Today", sum(\.today)), ("Last 7 days", sum(\.week)), ("Last 30 days", sum(\.month))]
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(periods, id: \.0) { label, t in
-                    VStack(alignment: .leading, spacing: 3) {
-                        SectionLabel(text: label)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(AICostFmt.usd(t.cost))
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(DPColors.primaryInk(scheme))
-                            Text("\(TokFmt.compact(t.total)) tokens")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(DPColors.secondaryInk(scheme))
-                        }
-                        if t.unpricedTokens > 0 {
-                            Text("+ \(TokFmt.compact(t.unpricedTokens)) tokens with no public price")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(DPColors.tertiaryInk(scheme))
-                        }
+        return VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Estimated spend", trailing: ai.priceStatus ?? AIPricing.tableDate.map { "Prices from \($0.formatted(date: .abbreviated, time: .omitted))" })
+            HStack(spacing: 0) {
+                ForEach(Array(periods.enumerated()), id: \.offset) { idx, item in
+                    if idx > 0 {
+                        Divider().padding(.vertical, 4)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.0)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text(AICostFmt.usd(item.1.cost))
+                            .font(.system(size: 26, weight: .semibold))
+                            .monospacedDigit()
+                        Text("\(TokFmt.compact(item.1.total)) tokens · \(item.1.calls.formatted()) calls")
+                            .font(.system(size: 11))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, idx == 0 ? 0 : 16)
                 }
             }
-            HStack(spacing: 8) {
-                Text("Estimated at API list prices (LiteLLM table\(AIPricing.tableDate.map { ", \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")). Subscriptions cost less; this is what the same tokens would cost pay-as-you-go. Kiro credits valued at $\(String(format: "%.2f", AIUsageScanner.kiroUSDPerCredit)) each.")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(DPColors.tertiaryInk(scheme))
+            .dpCard()
+            HStack(alignment: .top, spacing: 8) {
+                Text("API list prices for the same tokens. Your subscriptions cost less. Kiro credits at $\(String(format: "%.2f", AIUsageScanner.kiroUSDPerCredit)) each.\(periods[2].1.unpricedTokens > 0 ? " \(TokFmt.compact(periods[2].1.unpricedTokens)) tokens are on models without a public price." : "")")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if let status = ai.priceStatus {
-                    Text(status)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(DPColors.secondaryInk(scheme))
-                }
                 Button("Update Prices") { ai.updatePrices() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
             }
         }
-        .dpCard()
     }
 
-    // MARK: Providers
+    // MARK: Tools
 
-    private func providerCards(_ s: AIUsageSummary) -> some View {
+    private func toolsSection(_ s: AIUsageSummary) -> some View {
         let active = s.providers.filter(\.hasData)
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-            ForEach(active) { p in
-                ProviderCard(p: p)
+        return VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Tools", trailing: "Today")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+                ForEach(active) { p in ToolCard(p: p) }
             }
         }
     }
 
-    // MARK: Charts
+    // MARK: Trends
 
-    private func chartsRow(_ s: AIUsageSummary) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionLabel(text: "Estimated cost per day · last 14 days")
-                Chart(s.daily) { pt in
-                    BarMark(x: .value("Day", pt.day, unit: .day), y: .value("USD", pt.cost))
-                        .foregroundStyle(by: .value("Tool", pt.provider.title))
-                }
-                .chartForegroundStyleScale(domain: AIProvider.allCases.map(\.title), range: AIProvider.allCases.map(\.tone.accent))
-                .chartYAxis {
-                    AxisMarks { v in
-                        AxisGridLine()
-                        AxisValueLabel { if let n = v.as(Double.self) { Text(AICostFmt.usd(n)) } }
+    private func trendsSection(_ s: AIUsageSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Trends")
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Spend per day")
+                        .font(.system(size: 12, weight: .medium))
+                    Chart(s.daily) { pt in
+                        BarMark(x: .value("Day", pt.day, unit: .day), y: .value("USD", pt.cost), width: .ratio(0.6))
+                            .foregroundStyle(by: .value("Tool", pt.provider.title))
+                            .cornerRadius(2)
                     }
+                    .chartForegroundStyleScale(domain: chartDomain, range: chartRange)
+                    .chartLegend(position: .bottom, alignment: .leading, spacing: 10)
+                    .chartYAxis {
+                        AxisMarks(position: .trailing) { v in
+                            AxisGridLine().foregroundStyle(DPColors.divider(scheme))
+                            AxisValueLabel { if let n = v.as(Double.self) { Text(AICostFmt.usd(n)) } }
+                        }
+                    }
+                    .chartXAxis {
+                        AxisMarks(values: .stride(by: .day, count: 3)) { _ in
+                            AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                        }
+                    }
+                    .frame(height: 190)
                 }
-                .frame(height: 180)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .dpCard()
 
-            VStack(alignment: .leading, spacing: 10) {
-                SectionLabel(text: "Output tok/s by hour · last 24h")
-                Chart(s.hourly.filter { $0.tokensPerSecond != nil }) { pt in
-                    LineMark(x: .value("Hour", pt.hour, unit: .hour), y: .value("tok/s", pt.tokensPerSecond ?? 0))
-                        .foregroundStyle(by: .value("Tool", pt.provider.title))
-                        .symbol(.circle)
-                        .interpolationMethod(.monotone)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Output speed, last 24 hours")
+                        .font(.system(size: 12, weight: .medium))
+                    Chart(s.hourly.filter { $0.tokensPerSecond != nil }) { pt in
+                        LineMark(x: .value("Hour", pt.hour, unit: .hour), y: .value("tok/s", pt.tokensPerSecond ?? 0))
+                            .foregroundStyle(by: .value("Tool", pt.provider.title))
+                            .interpolationMethod(.monotone)
+                            .lineStyle(StrokeStyle(lineWidth: 1.6))
+                        PointMark(x: .value("Hour", pt.hour, unit: .hour), y: .value("tok/s", pt.tokensPerSecond ?? 0))
+                            .foregroundStyle(by: .value("Tool", pt.provider.title))
+                            .symbolSize(14)
+                    }
+                    .chartForegroundStyleScale(domain: chartDomain, range: chartRange)
+                    .chartLegend(position: .bottom, alignment: .leading, spacing: 10)
+                    .chartXScale(domain: (s.hourly.first?.hour ?? Date())...Date())
+                    .chartYAxis {
+                        AxisMarks(position: .trailing) { _ in
+                            AxisGridLine().foregroundStyle(DPColors.divider(scheme))
+                            AxisValueLabel()
+                        }
+                    }
+                    .chartXAxis {
+                        AxisMarks(values: .stride(by: .hour, count: 6)) { _ in
+                            AxisValueLabel(format: .dateTime.hour())
+                        }
+                    }
+                    .frame(height: 190)
                 }
-                .chartForegroundStyleScale(domain: AIProvider.allCases.map(\.title), range: AIProvider.allCases.map(\.tone.accent))
-                .chartXScale(domain: (s.hourly.first?.hour ?? Date())...(Date()))
-                .frame(height: 180)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .dpCard()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .dpCard()
         }
     }
 
-    // MARK: Model speed
+    // MARK: Models
 
-    private func modelSpeedTable(_ s: AIUsageSummary) -> some View {
+    private func modelsSection(_ s: AIUsageSummary) -> some View {
         let rows: [(AIProvider, AIModelStat)] = s.providers
             .flatMap { p in p.models.map { (p.provider, $0) } }
             .sorted { $0.1.totals.total > $1.1.totals.total }
         return VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Models · last 7 days")
-            HStack {
-                Text("Model").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Calls").frame(width: 60, alignment: .trailing)
-                Text("Input").frame(width: 70, alignment: .trailing)
-                Text("Cache read").frame(width: 80, alignment: .trailing)
-                Text("Output").frame(width: 70, alignment: .trailing)
-                Text("Cost").frame(width: 70, alignment: .trailing)
-                Text("Avg speed").frame(width: 90, alignment: .trailing)
-            }
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(DPColors.tertiaryInk(scheme))
-            ForEach(rows.prefix(12), id: \.1.id) { prov, m in
-                HStack {
-                    HStack(spacing: 6) {
-                        Circle().fill(prov.tone.accent).frame(width: 7, height: 7)
-                        Text(m.model)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(DPColors.primaryInk(scheme))
-                            .lineLimit(1)
+            DPSectionHeader("Models", trailing: "Last 7 days")
+            VStack(spacing: 0) {
+                TableHeader(columns: [("Model", nil), ("Calls", 56), ("Input", 64), ("Cached", 64), ("Output", 64), ("Speed", 72), ("Cost", 70)])
+                Divider()
+                ForEach(Array(rows.prefix(12).enumerated()), id: \.offset) { idx, item in
+                    let (prov, m) = item
+                    HStack(spacing: 12) {
+                        HStack(spacing: 8) {
+                            ToolDot(provider: prov, size: 7)
+                            Text(m.model).lineLimit(1)
+                            Text(prov.title)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(m.totals.calls.formatted()).frame(width: 56, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(TokFmt.compact(m.totals.input + m.totals.cacheWrite)).frame(width: 64, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(TokFmt.compact(m.totals.cacheRead)).frame(width: 64, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(TokFmt.compact(m.totals.output)).frame(width: 64, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(m.totals.tokensPerSecond.map { String(format: "%.0f tok/s", $0) } ?? "–").frame(width: 72, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(m.totals.unpricedTokens > 0 && m.totals.cost == 0 ? "–" : AICostFmt.usd(m.totals.cost))
+                            .fontWeight(.medium)
+                            .frame(width: 70, alignment: .trailing)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Group {
-                        Text("\(m.totals.calls)").frame(width: 60, alignment: .trailing)
-                        Text(TokFmt.compact(m.totals.input + m.totals.cacheWrite)).frame(width: 70, alignment: .trailing)
-                        Text(TokFmt.compact(m.totals.cacheRead)).frame(width: 80, alignment: .trailing)
-                        Text(TokFmt.compact(m.totals.output)).frame(width: 70, alignment: .trailing)
-                        Text(m.totals.unpricedTokens > 0 && m.totals.cost == 0 ? "–" : AICostFmt.usd(m.totals.cost)).frame(width: 70, alignment: .trailing)
-                        Text(TokFmt.rate(m.totals.tokensPerSecond)).frame(width: 90, alignment: .trailing)
-                    }
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 12.5))
                     .monospacedDigit()
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
+                    .padding(.vertical, 7)
+                    if idx < min(rows.count, 12) - 1 { Divider() }
+                }
+                if rows.isEmpty {
+                    Text("No model calls in the last 7 days.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
                 }
             }
-            if rows.isEmpty {
-                Text("No model calls in the last 7 days.").font(.caption).foregroundStyle(DPColors.secondaryInk(scheme))
-            }
+            .dpCard()
         }
-        .dpCard()
     }
 
     // MARK: Projects & sources
 
-    private func projectsCard(_ s: AIUsageSummary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Projects · last 7 days")
-            let maxTotal = Double(s.projects.first?.totals.total ?? 1)
-            ForEach(s.projects.prefix(10)) { pr in
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Circle().fill(pr.provider.tone.accent).frame(width: 7, height: 7)
-                        Text(pr.name)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(DPColors.primaryInk(scheme))
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(ByteFmt.relativeAge(from: pr.lastActive))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                        Text(TokFmt.compact(pr.totals.total))
-                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(DPColors.primaryInk(scheme))
-                            .frame(width: 56, alignment: .trailing)
+    private func projectsSection(_ s: AIUsageSummary) -> some View {
+        let top = Array(s.projects.prefix(8))
+        let maxTotal = Double(top.first?.totals.total ?? 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Projects", trailing: "Last 7 days")
+            VStack(spacing: 0) {
+                ForEach(Array(top.enumerated()), id: \.offset) { idx, pr in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            ToolDot(provider: pr.provider, size: 7)
+                            Text(pr.name).lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(ByteFmt.relativeAge(from: pr.lastActive))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            Text(AICostFmt.usd(pr.totals.cost))
+                                .fontWeight(.medium)
+                                .frame(width: 60, alignment: .trailing)
+                        }
+                        Meter(fraction: Double(pr.totals.total) / max(1, maxTotal), tint: pr.provider.tone.accent.opacity(0.75), height: 3)
+                            .padding(.leading, 15)
                     }
-                    MiniBar(fraction: Double(pr.totals.total) / max(1, maxTotal), tone: pr.provider.tone, height: 4)
+                    .font(.system(size: 12.5))
+                    .monospacedDigit()
+                    .padding(.vertical, 7)
+                    if idx < top.count - 1 { Divider() }
+                }
+                if top.isEmpty {
+                    Text("No project activity this week.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
                 }
             }
-            if s.projects.isEmpty {
-                Text("No project activity this week.").font(.caption).foregroundStyle(DPColors.secondaryInk(scheme))
-            }
+            .dpCard()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dpCard()
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private func sourcesCard(_ s: AIUsageSummary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Macs & log sources")
-            HStack {
-                Text("Source").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Today").frame(width: 60, alignment: .trailing)
-                Text("7 days").frame(width: 60, alignment: .trailing)
-                Text("7d cost").frame(width: 64, alignment: .trailing)
-            }
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(DPColors.tertiaryInk(scheme))
-            ForEach(s.sources.filter { $0.week.calls > 0 }) { src in
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Circle().fill(src.provider.tone.accent).frame(width: 7, height: 7)
-                            Text(src.source)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(DPColors.primaryInk(scheme))
+    private func sourcesSection(_ s: AIUsageSummary) -> some View {
+        let rows = s.sources.filter { $0.week.calls > 0 }
+        return VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Macs & sources", trailing: "Last 7 days")
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { idx, src in
+                    HStack(spacing: 8) {
+                        ToolDot(provider: src.provider, size: 7)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(src.source).lineLimit(1)
+                            Text(src.isLocal ? "\(src.host) · this Mac" : src.host)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
-                        Text(src.isLocal ? "\(src.host) (this Mac)" : src.host)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                            .padding(.leading, 13)
+                        Spacer(minLength: 6)
+                        Text(TokFmt.compact(src.week.total))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 52, alignment: .trailing)
+                        Text(AICostFmt.usd(src.week.cost))
+                            .fontWeight(.medium)
+                            .frame(width: 60, alignment: .trailing)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(TokFmt.compact(src.today.total)).frame(width: 60, alignment: .trailing)
-                    Text(TokFmt.compact(src.week.total)).frame(width: 60, alignment: .trailing)
-                    Text(AICostFmt.usd(src.week.cost)).frame(width: 64, alignment: .trailing)
+                    .font(.system(size: 12.5))
+                    .monospacedDigit()
+                    .padding(.vertical, 6)
+                    if idx < rows.count - 1 { Divider() }
                 }
-                .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(DPColors.secondaryInk(scheme))
-            }
 
-            Divider().overlay(DPColors.divider(scheme))
+                Divider().padding(.vertical, 10)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Sync with other Macs")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(DPColors.primaryInk(scheme))
-                if let path = ai.syncFolderPath {
-                    Text(path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~"))
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(DPColors.secondaryInk(scheme))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if let status = s.syncStatus {
-                        Text(status)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    }
-                } else {
-                    Text("Install DiskPulse on each Mac and point them at the same synced folder. Each Mac shares hourly token totals only, no prompts or code.")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(DPColors.secondaryInk(scheme))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 8) {
-                    if ai.syncFolderPath == nil, let suggested = ai.suggestedSyncFolder {
-                        Button("Use \(suggested.deletingLastPathComponent().lastPathComponent)") {
-                            ai.syncFolderPath = suggested.path
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sync with other Macs")
+                        .font(.system(size: 12.5, weight: .medium))
+                    if let path = ai.syncFolderPath {
+                        Text(path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let status = s.syncStatus {
+                            Text(status)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                    } else {
+                        Text("Run DiskPulse on each Mac with the same synced folder. Only hourly token totals are shared.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(ai.syncFolderPath == nil ? "Choose Folder…" : "Change…") { ai.chooseSyncFolder() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    if ai.syncFolderPath != nil {
-                        Button("Turn Off") { ai.syncFolderPath = nil }
-                            .buttonStyle(.borderless)
+                    HStack(spacing: 8) {
+                        if ai.syncFolderPath == nil, let suggested = ai.suggestedSyncFolder {
+                            Button("Use \(suggested.deletingLastPathComponent().lastPathComponent)") {
+                                ai.syncFolderPath = suggested.path
+                            }
                             .controlSize(.small)
+                        }
+                        Button(ai.syncFolderPath == nil ? "Choose Folder…" : "Change…") { ai.chooseSyncFolder() }
+                            .controlSize(.small)
+                        if ai.syncFolderPath != nil {
+                            Button("Turn Off") { ai.syncFolderPath = nil }
+                                .controlSize(.small)
+                        }
                     }
+                    .padding(.top, 2)
                 }
             }
+            .dpCard()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dpCard()
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private var methodNote: some View {
-        Text("Read locally from ~/.claude*/projects, Claude Cowork sessions, ~/.codex/sessions, Antigravity's conversation databases, Kiro CLI sessions and OpenCode's database. Last 30 days. Speed is output tokens divided by the time from the request (prompt or tool result) to the last streamed chunk, so it includes time to first token. Claude Desktop chat, ChatGPT, Cursor, Devin/Windsurf and Kiro IDE chats don't keep token counts on disk, so they can't be counted.")
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(DPColors.tertiaryInk(scheme))
+    private var footnote: some View {
+        Text("Read locally from Claude Code (~/.claude*, Cowork), Codex, Antigravity, Kiro CLI and OpenCode logs. Speed is output tokens divided by the time from request to the last streamed token, including time to first token. ChatGPT, Claude Desktop chat, Cursor, Devin and Kiro IDE don't store token counts on disk.")
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-private struct ProviderCard: View {
+private struct ToolCard: View {
     @Environment(\.colorScheme) private var scheme
     let p: AIProviderSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: p.provider.symbol)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(p.provider.tone.accent)
-                    .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(p.provider.tone.badgeFill(for: scheme)))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.provider.tone.accent.gradient))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(p.provider.title)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(DPColors.primaryInk(scheme))
+                        .font(.system(size: 13, weight: .semibold))
                     Text(p.lastActive.map { "Active \(ByteFmt.relativeAge(from: $0))" } ?? p.provider.subtitle)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(DPColors.tertiaryInk(scheme))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
-            }
-
-            if !p.hasData {
-                Text("No logs found in the last 30 days.")
-                    .font(.caption)
-                    .foregroundStyle(DPColors.secondaryInk(scheme))
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(TokFmt.compact(p.today.total))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(AICostFmt.usd(p.today.cost))
+                        .font(.system(size: 20, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(DPColors.primaryInk(scheme))
-                    Text("tokens today")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(DPColors.secondaryInk(scheme))
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text(AICostFmt.usd(p.today.cost))
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(AdaptiveTone.warning.ink(for: scheme))
-                        Text(p.today.credits > 0 ? String(format: "%.1f credits", p.today.credits) : "est. today")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    }
-                }
-
-                HStack(spacing: 10) {
-                    stat("Output", TokFmt.compact(p.today.output))
-                    stat("Fresh in", TokFmt.compact(p.today.input + p.today.cacheWrite))
-                    stat("Cached", TokFmt.compact(p.today.cacheRead))
-                    stat("Calls", "\(p.today.calls)")
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    SpeedRow(label: "Last call", value: p.lastCallTokensPerSecond)
-                    SpeedRow(label: "24h avg", value: p.last24h.tokensPerSecond)
-                    SpeedRow(label: "7d avg", value: p.week.tokensPerSecond)
-                }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
-
-                if let limits = p.limits {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array([limits.primary, limits.secondary].compactMap { $0 }.enumerated()), id: \.offset) { _, w in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text("\(TokFmt.windowName(w.windowMinutes)) limit")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(DPColors.secondaryInk(scheme))
-                                    Spacer()
-                                    if let r = TokFmt.resets(w.resetsAt) {
-                                        Text(r)
-                                            .font(.system(size: 10, weight: .medium))
-                                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                                    }
-                                    Text(TokFmt.percent(w.usedPercent))
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(limitTone(w.usedPercent).ink(for: scheme))
-                                }
-                                MiniBar(fraction: w.usedPercent / 100, tone: limitTone(w.usedPercent), height: 5)
-                            }
-                        }
-                        Text("\(limits.plan.map { "\($0.capitalized) plan · " } ?? "")from \(limits.source), \(ByteFmt.relativeAge(from: limits.capturedAt))")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(DPColors.tertiaryInk(scheme))
-                    }
-                }
-
-                Divider().overlay(DPColors.divider(scheme))
-
-                HStack(spacing: 10) {
-                    stat("7 days", "\(TokFmt.compact(p.week.total)) · \(AICostFmt.usd(p.week.cost))")
-                    stat("30 days", "\(TokFmt.compact(p.month.total)) · \(AICostFmt.usd(p.month.cost))")
-                    stat("Sessions", "\(p.sessionsToday)")
-                }
-                if p.month.unpricedTokens > 0 {
-                    Text("\(TokFmt.compact(p.month.unpricedTokens)) tokens in 30 days are on models with no public price.")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(DPColors.tertiaryInk(scheme))
+                    Text(p.today.credits > 0 ? String(format: "%.1f credits", p.today.credits) : "\(TokFmt.compact(p.today.total)) tokens")
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
             }
+
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                GridRow {
+                    Metric(label: "Output", value: TokFmt.compact(p.today.output))
+                    Metric(label: "Input", value: TokFmt.compact(p.today.input + p.today.cacheWrite))
+                    Metric(label: "Cached", value: TokFmt.compact(p.today.cacheRead))
+                    Metric(label: "Calls", value: p.today.calls.formatted())
+                }
+                GridRow {
+                    Metric(label: "Last call", value: rate(p.lastCallTokensPerSecond))
+                    Metric(label: "24h speed", value: rate(p.last24h.tokensPerSecond))
+                    Metric(label: "7d speed", value: rate(p.week.tokensPerSecond))
+                    Metric(label: "Sessions", value: "\(p.sessionsToday)")
+                }
+            }
+
+            if let limits = p.limits {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array([limits.primary, limits.secondary].compactMap { $0 }.enumerated()), id: \.offset) { _, w in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("\(TokFmt.windowName(w.windowMinutes)) limit")
+                                Spacer()
+                                if let r = TokFmt.resets(w.resetsAt) {
+                                    Text(r).foregroundStyle(.secondary)
+                                }
+                                Text(TokFmt.percent(w.usedPercent))
+                                    .fontWeight(.medium)
+                                    .monospacedDigit()
+                            }
+                            .font(.system(size: 11))
+                            Meter(fraction: w.usedPercent / 100, tint: limitTint(w.usedPercent))
+                        }
+                    }
+                    Text("\(limits.plan.map { "\($0.capitalized) plan · " } ?? "")updated \(ByteFmt.relativeAge(from: limits.capturedAt))")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Divider()
+
+            HStack {
+                Text("7 days")
+                    .foregroundStyle(.secondary)
+                Text("\(AICostFmt.usd(p.week.cost)) · \(TokFmt.compact(p.week.total))")
+                Spacer()
+                Text("30 days")
+                    .foregroundStyle(.secondary)
+                Text("\(AICostFmt.usd(p.month.cost)) · \(TokFmt.compact(p.month.total))")
+            }
+            .font(.system(size: 11.5))
+            .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .dpCard()
     }
 
-    private func stat(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(DPColors.tertiaryInk(scheme))
-                .lineLimit(1)
-            Text(value)
-                .font(.system(size: 12.5, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(DPColors.primaryInk(scheme))
-                .lineLimit(1)
-        }
+    private func rate(_ r: Double?) -> String {
+        r.map { String(format: "%.0f/s", $0) } ?? "–"
     }
 }
 
-private struct SpeedRow: View {
+// MARK: - System page
+
+struct SystemPage: View {
     @Environment(\.colorScheme) private var scheme
-    let label: String
-    let value: Double?
+    @ObservedObject var sys = SystemMonitor.shared
 
     var body: some View {
-        HStack {
-            Image(systemName: "speedometer")
-                .font(.system(size: 10))
-                .foregroundStyle(DPColors.tertiaryInk(scheme))
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(DPColors.secondaryInk(scheme))
-            Spacer()
-            Text(TokFmt.rate(value))
-                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 8) {
+                DPSectionHeader("Now", trailing: "Updates every 3 seconds")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 16, alignment: .top)], spacing: 16) {
+                    cpuCard
+                    memoryCard
+                    networkCard
+                    swapCard
+                }
+            }
+            appsSection
+        }
+        .onAppear { sys.setProcessViewerVisible(true) }
+        .onDisappear { sys.setProcessViewerVisible(false) }
+    }
+
+    private func gaugeCard<Footer: View>(title: String, value: String, detail: String, history: [Double], maxValue: Double, tint: Color, @ViewBuilder footer: () -> Footer) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Text(value)
+                .font(.system(size: 24, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(DPColors.primaryInk(scheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Sparkline(values: history, tint: tint, maxValue: maxValue)
+                .frame(height: 40)
+            footer()
+        }
+        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+        .dpCard()
+    }
+
+    private var cpuCard: some View {
+        gaugeCard(title: "CPU", value: TokFmt.percent(sys.cpuPercent), detail: "\(sys.coreCount) cores",
+                  history: sys.cpuHistory, maxValue: 100, tint: loadTint(sys.cpuPercent)) {
+            Text(String(format: "Load average  %.2f  %.2f  %.2f", sys.loadAverage.0, sys.loadAverage.1, sys.loadAverage.2))
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var memoryCard: some View {
+        let total = max(1, Double(sys.memoryTotalBytes))
+        let parts: [(String, Int64, Color)] = [
+            ("App", sys.appMemoryBytes, AdaptiveTone.info.accent),
+            ("Wired", sys.wiredBytes, AdaptiveTone.warning.accent),
+            ("Compressed", sys.compressedBytes, AdaptiveTone.violet.accent),
+        ]
+        return gaugeCard(title: "Memory", value: "\(ByteFmt.format(sys.memoryUsedBytes)) of \(ByteFmt.format(sys.memoryTotalBytes, decimals: 0))",
+                         detail: "Pressure \(sys.pressure.label.lowercased())",
+                         history: sys.memoryHistory, maxValue: 100, tint: sys.pressure.tone.accent) {
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    HStack(spacing: 1) {
+                        ForEach(parts, id: \.0) { part in
+                            Rectangle().fill(part.2).frame(width: geo.size.width * Double(part.1) / total)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .background(DPColors.trackFill(scheme))
+                    .clipShape(Capsule())
+                }
+                .frame(height: 4)
+                HStack(spacing: 10) {
+                    ForEach(parts, id: \.0) { part in
+                        HStack(spacing: 4) {
+                            Circle().fill(part.2).frame(width: 6, height: 6)
+                            Text("\(part.0) \(ByteFmt.formatCompact(part.1))")
+                        }
+                    }
+                }
+                .font(.system(size: 10.5))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var networkCard: some View {
+        let peak = max(1, (sys.netDownHistory + sys.netUpHistory).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Network")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text([sys.netInterface, sys.netAddress].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold)).foregroundStyle(AdaptiveTone.info.accent)
+                    Text(NetFmt.rate(sys.netDownBytesPerSec)).font(.system(size: 20, weight: .semibold))
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(AdaptiveTone.violet.accent)
+                    Text(NetFmt.rate(sys.netUpBytesPerSec)).font(.system(size: 20, weight: .semibold))
+                }
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            ZStack {
+                Sparkline(values: sys.netDownHistory, tint: AdaptiveTone.info.accent, maxValue: peak)
+                Sparkline(values: sys.netUpHistory, tint: AdaptiveTone.violet.accent, maxValue: peak)
+            }
+            .frame(height: 40)
+            Text("Since boot  ↓ \(ByteFmt.format(Int64(sys.netReceivedSinceBoot)))  ↑ \(ByteFmt.format(Int64(sys.netSentSinceBoot)))")
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+        .dpCard()
+    }
+
+    private var swapCard: some View {
+        let frac = sys.swapTotalBytes > 0 ? Double(sys.swapUsedBytes) / Double(sys.swapTotalBytes) : 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Swap")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("Up \(uptimeText(sys.uptime))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Text(ByteFmt.format(sys.swapUsedBytes))
+                .font(.system(size: 24, weight: .semibold))
+                .monospacedDigit()
+            Spacer(minLength: 0)
+            Meter(fraction: frac, tint: sys.swapUsedBytes > 4_000_000_000 ? AdaptiveTone.warning.accent : AdaptiveTone.neutral.accent)
+            Text("\(ByteFmt.format(sys.swapTotalBytes)) swap file · \(ByteFmt.format(sys.cachedFilesBytes)) cached files")
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+        .dpCard()
+    }
+
+    private func uptimeText(_ t: TimeInterval) -> String {
+        let s = Int(t)
+        let d = s / 86_400, h = (s % 86_400) / 3600, m = (s % 3600) / 60
+        return d > 0 ? "\(d)d \(h)h" : "\(h)h \(m)m"
+    }
+
+    private var appsSection: some View {
+        let apps = Array(sys.topApps.prefix(14))
+        let aiCPU = sys.aiApps.reduce(0) { $0 + $1.cpuPercent }
+        let aiMem = sys.aiApps.reduce(Int64(0)) { $0 + $1.memoryBytes }
+        return VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Apps", trailing: sys.aiApps.isEmpty ? "By memory" : "AI apps: \(String(format: "%.0f%%", aiCPU)) CPU · \(ByteFmt.format(aiMem))")
+            VStack(spacing: 0) {
+                TableHeader(columns: [("Name", nil), ("Processes", 72), ("CPU", 60), ("Memory", 80)])
+                Divider()
+                ForEach(Array(apps.enumerated()), id: \.offset) { idx, app in
+                    HStack(spacing: 12) {
+                        HStack(spacing: 8) {
+                            if let p = app.aiProvider {
+                                ToolDot(provider: p, size: 7)
+                            } else {
+                                Circle().fill(DPColors.trackFill(scheme)).frame(width: 7, height: 7)
+                            }
+                            Text(app.name).lineLimit(1)
+                            if let p = app.aiProvider {
+                                Text(p.title)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(app.processCount)").frame(width: 72, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(String(format: "%.1f%%", app.cpuPercent)).frame(width: 60, alignment: .trailing).foregroundStyle(.secondary)
+                        Text(ByteFmt.format(app.memoryBytes)).fontWeight(.medium).frame(width: 80, alignment: .trailing)
+                    }
+                    .font(.system(size: 12.5))
+                    .monospacedDigit()
+                    .padding(.vertical, 6)
+                    if idx < apps.count - 1 { Divider() }
+                }
+                if apps.isEmpty {
+                    Text("Sampling processes…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                }
+            }
+            .dpCard()
         }
     }
 }

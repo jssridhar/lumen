@@ -31,116 +31,30 @@ struct DashboardView: View {
         self.onShowOnboarding = onShowOnboarding
     }
 
+    private var tabBinding: Binding<DashboardTab?> {
+        Binding(get: { state.selectedTab }, set: { if let t = $0 { state.selectedTab = t } })
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            // High-contrast native sidebar (immune to inactive vibrancy/black selection bugs)
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    DPAppGlyph(size: 34)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("DiskPulse")
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundStyle(DPColors.primaryInk(scheme))
-                        Text(state.snapshot.volumeName)
-                            .font(.caption)
-                            .foregroundStyle(DPColors.secondaryInk(scheme))
-                    }
+        NavigationSplitView {
+            List(selection: tabBinding) {
+                Section("Activity") {
+                    sidebarRow(.ai)
+                    sidebarRow(.system)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 38)
-
-                VStack(spacing: 4) {
-                    ForEach(DashboardTab.allCases) { tab in
-                        let isSelected = (state.selectedTab == tab)
-                        Button {
-                            state.selectedTab = tab
-                        } label: {
-                            HStack(spacing: 9) {
-                                Image(systemName: tab.symbol)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .frame(width: 18)
-                                    .foregroundStyle(isSelected ? AdaptiveTone.info.ink(for: scheme) : DPColors.secondaryInk(scheme))
-                                Text(tab.rawValue)
-                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? AdaptiveTone.info.ink(for: scheme) : DPColors.primaryInk(scheme))
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(isSelected ? AdaptiveTone.info.badgeFill(for: scheme) : Color.clear)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .strokeBorder(isSelected ? AdaptiveTone.info.badgeStroke(for: scheme) : Color.clear, lineWidth: 1)
-                            )
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                Section("Storage") {
+                    sidebarRow(.overview)
+                    sidebarRow(.hogs)
+                    sidebarRow(.reclaim)
                 }
-                .padding(.horizontal, 10)
-
-                Spacer()
-
-                // Compact capacity footer inside sidebar
-                let pressureTone = DPColors.pressureTone(for: state.snapshot.usedFraction)
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(ByteFmt.format(state.snapshot.freeBytes))
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(DPColors.primaryInk(scheme))
-                        Text("free")
-                            .font(.caption)
-                            .foregroundStyle(DPColors.secondaryInk(scheme))
-                        Spacer()
-                        Text("\(state.snapshot.usedPercent)%")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(pressureTone.ink(for: scheme))
-                    }
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(DPColors.trackFill(scheme))
-                            Capsule()
-                                .fill(pressureTone.accent)
-                                .frame(width: max(4, geo.size.width * state.snapshot.usedFraction))
-                        }
-                    }
-                    .frame(height: 6)
-
-                    Button {
-                        state.triggerDeepScan(force: true)
-                    } label: {
-                        HStack(spacing: 6) {
-                            if state.isScanning {
-                                ProgressView().controlSize(.mini)
-                                Text("Scanning…")
-                            } else {
-                                Image(systemName: "arrow.clockwise")
-                                Text(state.isDemoMode ? "Demo Mode Active" : "Rescan Now")
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(state.isScanning || state.isDemoMode)
+                Section {
+                    sidebarRow(.settings)
                 }
-                .dpCard(cornerRadius: 12, padding: 12)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 14)
             }
-            .frame(width: 206)
-            .background(DPColors.sidebarSurface(scheme))
-            .clipped()
-
-            Rectangle()
-                .fill(DPColors.divider(scheme))
-                .frame(width: 1)
-
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+            .safeAreaInset(edge: .bottom, spacing: 0) { sidebarFooter }
+        } detail: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if state.isDemoMode {
@@ -152,7 +66,8 @@ struct DashboardView: View {
                     if !state.isDemoMode
                         && !state.dismissedPermissionBanner
                         && !state.hasFullDiskAccess
-                        && !state.snapshot.permissionWarnings.isEmpty {
+                        && !state.snapshot.permissionWarnings.isEmpty
+                        && [.overview, .hogs, .reclaim].contains(state.selectedTab) {
                         PermissionBanner(
                             paths: state.snapshot.permissionWarnings,
                             onOpen: { state.openFullDiskAccessSettings() },
@@ -162,25 +77,42 @@ struct DashboardView: View {
                     }
 
                     switch state.selectedTab {
+                    case .ai:
+                        AIUsagePage()
+                    case .system:
+                        SystemPage()
                     case .overview:
                         overviewSection
                     case .hogs:
                         hogsSection
                     case .reclaim:
                         reclaimSection
-                    case .ai:
-                        AISystemDashboardSection()
                     case .settings:
                         settingsSection
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 20)
+                .padding(24)
+                .frame(maxWidth: 1280, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
             .background(DPColors.windowCanvas(scheme))
+            .navigationTitle(state.selectedTab.rawValue)
+            .navigationSubtitle(toolbarSubtitle)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        refreshCurrentTab()
+                    } label: {
+                        if isRefreshing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    .help("Refresh")
+                    .disabled(isRefreshing || state.isDemoMode)
+                }
+            }
         }
         .sheet(item: $state.pendingTerminalCommand) { req in
             TerminalCommandConfirmSheet(
@@ -191,6 +123,65 @@ struct DashboardView: View {
                 onRun: { state.executeInTerminal(req) }
             )
         }
+    }
+
+    private func sidebarRow(_ tab: DashboardTab) -> some View {
+        Label(tab.rawValue, systemImage: tab.symbol)
+            .tag(tab)
+    }
+
+    private var isRefreshing: Bool {
+        switch state.selectedTab {
+        case .ai: return AIUsageStore.shared.isScanning
+        case .system: return false
+        default: return state.isScanning
+        }
+    }
+
+    private var toolbarSubtitle: String {
+        switch state.selectedTab {
+        case .ai: return "Claude, Codex, Antigravity and more · last 30 days"
+        case .system: return "\(Host.current().localizedName ?? "This Mac")"
+        default:
+            return state.isScanning
+                ? state.scanStatusText
+                : "\(state.snapshot.volumeName) · scanned \(ByteFmt.relativeAge(from: state.snapshot.scannedAt))"
+        }
+    }
+
+    private func refreshCurrentTab() {
+        switch state.selectedTab {
+        case .ai: AIUsageStore.shared.refresh()
+        case .system: break
+        default: state.triggerDeepScan(force: true)
+        }
+    }
+
+    private var sidebarFooter: some View {
+        let pressureTone = DPColors.pressureTone(for: state.snapshot.usedFraction)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(state.snapshot.volumeName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(DPColors.secondaryInk(scheme))
+                Spacer()
+                Text("\(ByteFmt.format(state.snapshot.freeBytes)) free")
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .foregroundStyle(DPColors.secondaryInk(scheme))
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(DPColors.trackFill(scheme))
+                    Capsule()
+                        .fill(pressureTone.accent)
+                        .frame(width: max(4, geo.size.width * state.snapshot.usedFraction))
+                }
+            }
+            .frame(height: 4)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     // MARK: - Overview
@@ -204,7 +195,7 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .center, spacing: 10) {
                         Text("APFS Capacity")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
@@ -231,13 +222,13 @@ struct DashboardView: View {
                                 .animation(.easeOut(duration: 0.6), value: state.snapshot.usedFraction)
                             VStack(spacing: 2) {
                                 Text(ByteFmt.format(state.snapshot.freeBytes))
-                                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                                    .font(.system(size: 23, weight: .semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(DPColors.primaryInk(scheme))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                 Text("FREE")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(DPColors.tertiaryInk(scheme))
                                     .tracking(1)
                                 Text("\(state.snapshot.usedPercent)% used")
@@ -269,7 +260,7 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Free Space Trend")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                             .lineLimit(1)
                         Spacer()
@@ -335,7 +326,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
                     Text("How Your Space Is Used")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
                     Spacer()
                     Text("Click any card to drill down · Cloud stubs excluded")
@@ -370,7 +361,7 @@ struct DashboardView: View {
                                     DPBadge(text: "\(pct)%", tone: .neutral, compact: true)
                                 }
                                 Text(ByteFmt.format(slice.bytes))
-                                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                                    .font(.system(size: 24, weight: .semibold))
                                     .foregroundStyle(DPColors.primaryInk(scheme))
                                     .monospacedDigit()
                                 if slice.kind == .system, let bdown = state.snapshot.systemBreakdown, !bdown.isEmpty {
@@ -430,7 +421,7 @@ struct DashboardView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.selectedCategory?.title ?? "Pinpointed Space Hogs")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
                     Text(
                         state.selectedCategory == .system
@@ -501,7 +492,7 @@ struct DashboardView: View {
                         .font(.title3)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Biggest Movers since last scan")
-                            .font(.caption.weight(.bold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(DPColors.primaryInk(scheme))
                         Text(movers.prefix(3).map { m in
                             let d = m.deltaBytes ?? 0
@@ -590,7 +581,7 @@ struct DashboardView: View {
                             }
                             Spacer(minLength: 8)
                             Text(ByteFmt.format(item.bytes))
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .font(.system(size: 16, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(DPColors.primaryInk(scheme))
 
@@ -672,7 +663,7 @@ struct DashboardView: View {
                                         }
                                         Spacer()
                                         Text(ByteFmt.format(ch.bytes))
-                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .font(.system(size: 12, weight: .semibold))
                                             .monospacedDigit()
                                             .foregroundStyle(DPColors.secondaryInk(scheme))
                                         Button("Reveal") {
@@ -718,7 +709,7 @@ struct DashboardView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reclaimable Quick Wins")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
                     Text("DiskPulse never auto-deletes files. Inspect in Finder, copy, or review & run in Terminal.app.")
                         .font(.subheadline)
@@ -754,7 +745,7 @@ struct DashboardView: View {
                     }
                     Spacer()
                     Text(ByteFmt.format(item.bytes))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 20, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(DPColors.primaryInk(scheme))
 
@@ -812,7 +803,7 @@ struct DashboardView: View {
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Desktop Widget & Settings")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(DPColors.primaryInk(scheme))
 
             VStack(alignment: .leading, spacing: 12) {
@@ -996,7 +987,7 @@ private struct SystemBreakdownCard: View {
                         }
                         Spacer(minLength: 8)
                         Text(ByteFmt.format(it.bytes))
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .font(.system(size: 15, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(DPColors.primaryInk(scheme))
 
@@ -1154,7 +1145,7 @@ private struct StatRow: View {
                 .frame(width: 68, alignment: .leading)
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                .font(.system(size: 13.5, weight: .bold))
                 .foregroundStyle(color ?? DPColors.primaryInk(scheme))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -1170,7 +1161,7 @@ private struct StepRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(number)
-                .font(.caption.weight(.bold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(AdaptiveTone.info.accent))
@@ -1239,7 +1230,7 @@ private struct PermissionBanner: View {
                 .controlSize(.small)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(DPColors.secondaryInk(scheme))
                     .frame(width: 22, height: 22)
             }

@@ -1,6 +1,7 @@
 import SwiftUI
+import AppKit
 
-/// Dual-polarity WCAG AA/AAA adaptive semantic tones aligned with Stitch DESIGN.md.
+/// Semantic tones mapped to Apple's system colors, which adapt to light/dark mode and Increase Contrast.
 public enum AdaptiveTone: Sendable {
     case critical
     case warning
@@ -11,135 +12,98 @@ public enum AdaptiveTone: Sendable {
     case teal
     case pink
 
-    /// Primary saturated accent dot / gauge / progress bar fill.
-    public var accent: Color {
+    private var nsColor: NSColor {
         switch self {
-        case .critical: return Color(hex: "#EF4444")
-        case .warning:  return Color(hex: "#F59E0B")
-        case .positive: return Color(hex: "#10B981")
-        case .info:     return Color(hex: "#3B82F6")
-        case .neutral:  return Color(hex: "#64748B")
-        case .violet:   return Color(hex: "#8B5CF6")
-        case .teal:     return Color(hex: "#14B8A6")
-        case .pink:     return Color(hex: "#EC4899")
+        case .critical: return .systemRed
+        case .warning:  return .systemOrange
+        case .positive: return .systemGreen
+        case .info:     return .systemBlue
+        case .neutral:  return .systemGray
+        case .violet:   return .systemPurple
+        case .teal:     return .systemTeal
+        case .pink:     return .systemPink
         }
     }
 
-    /// Deep saturated ink on Light surfaces / luminous high-contrast ink on Dark surfaces.
+    /// Fill for dots, gauges and chart marks.
+    public var accent: Color { Color(nsColor: nsColor) }
+
+    /// Text tinted with the tone. Neutral text uses the regular label color.
     public func ink(for scheme: ColorScheme) -> Color {
-        switch (self, scheme) {
-        case (.critical, .light): return Color(hex: "#991B1B")
-        case (.critical, .dark):  return Color(hex: "#FECACA")
-        case (.warning, .light):  return Color(hex: "#78350F")
-        case (.warning, .dark):   return Color(hex: "#FDE68A")
-        case (.positive, .light): return Color(hex: "#14532D")
-        case (.positive, .dark):  return Color(hex: "#BBF7D0")
-        case (.info, .light):     return Color(hex: "#1E3A8A")
-        case (.info, .dark):      return Color(hex: "#BFDBFE")
-        case (.neutral, .light):  return Color(hex: "#0F172A")
-        case (.neutral, .dark):   return Color(hex: "#F1F5F9")
-        case (.violet, .light):   return Color(hex: "#4C1D95")
-        case (.violet, .dark):    return Color(hex: "#DDD6FE")
-        case (.teal, .light):     return Color(hex: "#134E4A")
-        case (.teal, .dark):      return Color(hex: "#99F6E4")
-        case (.pink, .light):     return Color(hex: "#831843")
-        case (.pink, .dark):      return Color(hex: "#FBCFE8")
-        @unknown default:         return accent
-        }
+        self == .neutral ? Color(nsColor: .secondaryLabelColor) : Color(nsColor: nsColor)
     }
 
-    /// Explicit high-contrast container fills from Stitch DESIGN.md.
     public func badgeFill(for scheme: ColorScheme) -> Color {
-        switch (self, scheme) {
-        case (.critical, .light): return Color(hex: "#FEE2E2")
-        case (.critical, .dark):  return Color(hex: "#4C1116")
-        case (.warning, .light):  return Color(hex: "#FEF3C7")
-        case (.warning, .dark):   return Color(hex: "#4A2807")
-        case (.positive, .light): return Color(hex: "#DCFCE7")
-        case (.positive, .dark):  return Color(hex: "#0B3B21")
-        case (.info, .light):     return Color(hex: "#DBEAFE")
-        case (.info, .dark):      return Color(hex: "#172E5C")
-        case (.neutral, .light):  return Color(hex: "#E2E8F0")
-        case (.neutral, .dark):   return Color(hex: "#242D40")
-        case (.violet, .light):   return Color(hex: "#EDE9FE")
-        case (.violet, .dark):    return Color(hex: "#321B5E")
-        case (.teal, .light):     return Color(hex: "#CCFBF1")
-        case (.teal, .dark):      return Color(hex: "#0D3B38")
-        case (.pink, .light):     return Color(hex: "#FCE7F3")
-        case (.pink, .dark):      return Color(hex: "#4C132D")
-        @unknown default:         return accent.opacity(0.16)
-        }
+        accent.opacity(scheme == .dark ? 0.20 : 0.12)
     }
 
-    public func badgeStroke(for scheme: ColorScheme) -> Color {
-        accent.opacity(scheme == .dark ? 0.45 : 0.34)
-    }
+    public func badgeStroke(for scheme: ColorScheme) -> Color { .clear }
 }
 
+/// Neutral surfaces modelled on System Settings and Activity Monitor: no tint, hairline separators, no heavy shadows.
 public enum DPColors {
-    /// Solid high-opacity backing defeating macOS 27 Liquid Glass popover washout.
     public static func popoverBackground(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#111622").opacity(0.98) : Color(hex: "#FFFFFF").opacity(0.98)
+        scheme == .dark ? Color(hex: "#1E1E20") : Color(hex: "#F6F6F7")
     }
 
     public static func popoverBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#2D3343") : Color(hex: "#CBD5E1")
+        scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10)
     }
 
     public static func windowCanvas(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#0A0E17") : Color(hex: "#F4F6FB")
+        scheme == .dark ? Color(hex: "#1C1C1E") : Color(hex: "#F5F5F7")
     }
 
     public static func sidebarSurface(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#0F141F") : Color(hex: "#EBEEF6")
+        scheme == .dark ? Color(hex: "#232325") : Color(hex: "#EDEDEF")
     }
 
     public static func cardSurface(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#151B29") : Color(hex: "#FFFFFF")
+        scheme == .dark ? Color(hex: "#27272A") : Color.white
     }
 
     public static func cardSurfaceElevated(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#1C2436") : Color(hex: "#F8FAFF")
+        scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.035)
     }
 
     public static func cardBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#283248") : Color(hex: "#CBD5E1")
+        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
     }
 
     public static func borderStrong(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#3E4C6B") : Color(hex: "#94A3B8")
+        scheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.22)
     }
 
     public static func divider(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#283248") : Color(hex: "#E2E8F0")
+        Color(nsColor: .separatorColor)
     }
 
     public static func primaryInk(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#F8FAFC") : Color(hex: "#0F172A")
+        Color(nsColor: .labelColor)
     }
 
     public static func secondaryInk(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#CBD5E1") : Color(hex: "#334155")
+        Color(nsColor: .secondaryLabelColor)
     }
 
     public static func tertiaryInk(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#94A3B8") : Color(hex: "#475569")
+        Color(nsColor: .secondaryLabelColor).opacity(0.78)
     }
 
     public static func rowHover(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#1E2638") : Color(hex: "#F1F5F9")
+        scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
     }
 
     public static func trackFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#283147") : Color(hex: "#E2E8F0")
+        scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
     }
 
     public static func widgetBackgroundStart(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#0D1119") : Color(hex: "#FFFFFF")
+        scheme == .dark ? Color(hex: "#1C1C1E") : Color.white
     }
 
     public static func widgetBackgroundEnd(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#141B2B") : Color(hex: "#EEF2F9")
+        scheme == .dark ? Color(hex: "#242427") : Color(hex: "#F4F4F6")
     }
 
     public static func pressureTone(for fraction: Double) -> AdaptiveTone {
@@ -175,15 +139,14 @@ public struct DPBadge: View {
 
     public var body: some View {
         Text(text)
-            .font(.system(size: compact ? 9 : 11, weight: .semibold, design: .rounded))
+            .font(.system(size: compact ? 9.5 : 11, weight: .medium))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(tone.ink(for: scheme))
-            .padding(.horizontal, compact ? 5.5 : 8)
-            .padding(.vertical, compact ? 1.5 : 3)
-            .background(Capsule().fill(tone.badgeFill(for: scheme)))
-            .overlay(Capsule().strokeBorder(tone.badgeStroke(for: scheme), lineWidth: 1))
+            .padding(.horizontal, compact ? 5 : 7)
+            .padding(.vertical, compact ? 1 : 2.5)
+            .background(RoundedRectangle(cornerRadius: compact ? 4 : 5, style: .continuous).fill(tone.badgeFill(for: scheme)))
     }
 }
 
@@ -202,20 +165,42 @@ public struct DPCardModifier: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(DPColors.cardBorder(scheme), lineWidth: 1)
+                    .strokeBorder(DPColors.cardBorder(scheme), lineWidth: 0.5)
             )
-            .shadow(
-                color: scheme == .dark ? Color.black.opacity(0.24) : Color(hex: "#0F172A").opacity(0.04),
-                radius: scheme == .dark ? 8 : 5,
-                x: 0,
-                y: 2
-            )
+            .shadow(color: scheme == .dark ? .clear : Color.black.opacity(0.035), radius: 1.5, x: 0, y: 0.5)
     }
 }
 
 public extension View {
-    func dpCard(cornerRadius: CGFloat = 14, padding: CGFloat = 16, elevated: Bool = false) -> some View {
-        modifier(DPCardModifier(cornerRadius: cornerRadius, padding: padding, elevated: elevated))
+    /// Corner radius is capped at 10 pt so every card in the app shares the same shape.
+    func dpCard(cornerRadius: CGFloat = 10, padding: CGFloat = 16, elevated: Bool = false) -> some View {
+        modifier(DPCardModifier(cornerRadius: min(cornerRadius, 10), padding: padding, elevated: elevated))
+    }
+}
+
+/// Small uppercase section label used above groups, like System Settings.
+public struct DPSectionHeader: View {
+    let title: String
+    var trailing: String? = nil
+
+    public init(_ title: String, trailing: String? = nil) {
+        self.title = title
+        self.trailing = trailing
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color(nsColor: .labelColor))
+            Spacer(minLength: 8)
+            if let trailing {
+                Text(trailing)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .lineLimit(1)
+            }
+        }
     }
 }
 
