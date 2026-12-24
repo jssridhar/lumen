@@ -297,7 +297,7 @@ enum AIUsageScanner {
     static var cacheURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("DiskPulse", isDirectory: true).appendingPathComponent("ai-usage-cache.json")
+        return base.appendingPathComponent("app.uselumen.lumen", isDirectory: true).appendingPathComponent("ai-usage-cache.json")
     }
 
     static func run(now: Date = Date(), syncFolder: URL? = nil, progress: @escaping @Sendable (String) -> Void) -> AIUsageSummary {

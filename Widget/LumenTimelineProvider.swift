@@ -1,7 +1,7 @@
 import WidgetKit
 import Foundation
 
-struct DiskPulseEntry: TimelineEntry {
+struct LumenEntry: TimelineEntry {
     let date: Date
     let snapshot: StorageSnapshot
     let history: [HistoryPoint]
@@ -10,10 +10,10 @@ struct DiskPulseEntry: TimelineEntry {
     let isPlaceholder: Bool
 }
 
-struct DiskPulseTimelineProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> DiskPulseEntry {
+struct LumenTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> LumenEntry {
         let snap = StorageSnapshot.placeholder
-        return DiskPulseEntry(
+        return LumenEntry(
             date: Date(),
             snapshot: snap,
             history: makePlaceholderHistory(currentFree: snap.freeBytes),
@@ -23,11 +23,11 @@ struct DiskPulseTimelineProvider: AppIntentTimelineProvider {
         )
     }
 
-    func snapshot(for configuration: DiskPulseConfigIntent, in context: Context) async -> DiskPulseEntry {
+    func snapshot(for configuration: LumenConfigIntent, in context: Context) async -> LumenEntry {
         if context.isPreview {
             let snap = loadLiveMergedSnapshot() ?? StorageSnapshot.placeholder
             let hist = SharedStore.loadHistory()
-            return DiskPulseEntry(
+            return LumenEntry(
                 date: Date(),
                 snapshot: snap,
                 history: hist.count >= 2 ? hist : makePlaceholderHistory(currentFree: snap.freeBytes),
@@ -39,18 +39,18 @@ struct DiskPulseTimelineProvider: AppIntentTimelineProvider {
         return makeLiveEntry(focusMode: configuration.focusMode)
     }
 
-    func timeline(for configuration: DiskPulseConfigIntent, in context: Context) async -> Timeline<DiskPulseEntry> {
+    func timeline(for configuration: LumenConfigIntent, in context: Context) async -> Timeline<LumenEntry> {
         let entry = makeLiveEntry(focusMode: configuration.focusMode)
         let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
         return Timeline(entries: [entry], policy: .after(nextRefresh))
     }
 
-    private func makeLiveEntry(focusMode: WidgetFocusMode) -> DiskPulseEntry {
+    private func makeLiveEntry(focusMode: WidgetFocusMode) -> LumenEntry {
         let now = Date()
         let snap = loadLiveMergedSnapshot() ?? StorageSnapshot.placeholder
         let history = SharedStore.loadHistory()
         let delta = SharedStore.computeDelta(history: history, currentFree: snap.freeBytes, now: now)
-        return DiskPulseEntry(
+        return LumenEntry(
             date: now,
             snapshot: snap,
             history: history,

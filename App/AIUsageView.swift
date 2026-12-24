@@ -19,9 +19,20 @@ final class AIUsageStore: ObservableObject {
     }
 
     private var timer: Timer?
+    private var isPreview = false
 
     private init() {
-        syncFolderPath = UserDefaults.standard.string(forKey: "aiSyncFolderPath")
+        // Initialise the wrapper directly so didSet (which starts a scan) doesn't run during init.
+        _syncFolderPath = Published(initialValue: UserDefaults.standard.string(forKey: "aiSyncFolderPath"))
+    }
+
+    /// Screenshot renderer only: show a fixed summary without scanning.
+    func injectPreview(_ s: AIUsageSummary) {
+        isPreview = true
+        timer?.invalidate()
+        timer = Timer(timeInterval: .infinity, repeats: false) { _ in }
+        summary = s
+        statusText = "Updated just now"
     }
 
     func start() {
@@ -33,7 +44,7 @@ final class AIUsageStore: ObservableObject {
     }
 
     func refresh() {
-        guard !isScanning else { return }
+        guard !isScanning, !isPreview else { return }
         isScanning = true
         if summary == nil { statusText = "Indexing AI logs (first run can take a minute)…" }
         let folder = syncFolderPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -44,6 +55,7 @@ final class AIUsageStore: ObservableObject {
             AIUsageScanner.releaseMemory()
             await MainActor.run {
                 let store = AIUsageStore.shared
+                guard !store.isPreview else { return }
                 store.summary = result
                 store.isScanning = false
                 store.statusText = "Updated \(ByteFmt.relativeAge(from: result.generatedAt)) · \(result.filesIndexed) log files · \(String(format: "%.1fs", result.scanSeconds))"
@@ -73,10 +85,10 @@ final class AIUsageStore: ObservableObject {
         let entries = ((try? fm.contentsOfDirectory(atPath: cloud.path)) ?? []).sorted()
         if let drive = entries.first(where: { $0.hasPrefix("GoogleDrive-") }) {
             let myDrive = cloud.appendingPathComponent(drive).appendingPathComponent("My Drive")
-            if fm.fileExists(atPath: myDrive.path) { return myDrive.appendingPathComponent("DiskPulse Sync") }
+            if fm.fileExists(atPath: myDrive.path) { return myDrive.appendingPathComponent("Lumen Sync") }
         }
         let iCloud = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-        if fm.fileExists(atPath: iCloud.path) { return iCloud.appendingPathComponent("DiskPulse Sync") }
+        if fm.fileExists(atPath: iCloud.path) { return iCloud.appendingPathComponent("Lumen Sync") }
         return nil
     }
 
@@ -265,29 +277,6 @@ struct AIPopoverSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                Label {
-                    Text(NetFmt.rate(sys.netDownBytesPerSec)).monospacedDigit()
-                } icon: {
-                    Image(systemName: "arrow.down").foregroundStyle(AdaptiveTone.info.accent)
-                }
-                Label {
-                    Text(NetFmt.rate(sys.netUpBytesPerSec)).monospacedDigit()
-                } icon: {
-                    Image(systemName: "arrow.up").foregroundStyle(AdaptiveTone.violet.accent)
-                }
-                Spacer(minLength: 4)
-                if let iface = sys.netInterface {
-                    Text([iface, sys.netAddress].compactMap { $0 }.joined(separator: " · "))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .font(.system(size: 11.5))
-            .labelStyle(TightLabelStyle())
-
-            Divider()
-
             HStack(alignment: .firstTextBaseline) {
                 Text("AI Usage")
                     .font(.system(size: 12, weight: .semibold))
@@ -333,7 +322,7 @@ struct AIPopoverSection: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 62, alignment: .trailing)
             }
-            Text(TokFmt.compact(p.today.total))
+            Text(p.today.credits > 0 && p.today.total == 0 ? String(format: "%.0f cr", p.today.credits) : TokFmt.compact(p.today.total))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .frame(width: 44, alignment: .trailing)
@@ -644,7 +633,7 @@ struct AIUsagePage: View {
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("Run DiskPulse on each Mac with the same synced folder. Only hourly token totals are shared.")
+                        Text("Run Lumen on each Mac with the same synced folder. Only hourly token totals are shared.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -761,6 +750,8 @@ private struct ToolCard: View {
                     .foregroundStyle(.secondary)
                 Text("\(AICostFmt.usd(p.month.cost)) · \(TokFmt.compact(p.month.total))")
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .font(.system(size: 11.5))
             .monospacedDigit()
         }
@@ -783,7 +774,7 @@ struct SystemPage: View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
                 DPSectionHeader("Now", trailing: "Updates every 3 seconds")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 16, alignment: .top)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 14, alignment: .top)], spacing: 14) {
                     cpuCard
                     memoryCard
                     networkCard
@@ -853,14 +844,16 @@ struct SystemPage: View {
                     .clipShape(Capsule())
                 }
                 .frame(height: 4)
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     ForEach(parts, id: \.0) { part in
-                        HStack(spacing: 4) {
+                        HStack(spacing: 3) {
                             Circle().fill(part.2).frame(width: 6, height: 6)
-                            Text("\(part.0) \(ByteFmt.formatCompact(part.1))")
+                            Text("\(part.0 == "Compressed" ? "Comp." : part.0) \(ByteFmt.formatCompact(part.1))")
                         }
                     }
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .font(.system(size: 10.5))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)

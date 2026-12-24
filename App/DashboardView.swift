@@ -31,13 +31,9 @@ struct DashboardView: View {
         self.onShowOnboarding = onShowOnboarding
     }
 
-    private var tabBinding: Binding<DashboardTab?> {
-        Binding(get: { state.selectedTab }, set: { if let t = $0 { state.selectedTab = t } })
-    }
-
     var body: some View {
         NavigationSplitView {
-            List(selection: tabBinding) {
+            List {
                 Section("Activity") {
                     sidebarRow(.ai)
                     sidebarRow(.system)
@@ -125,9 +121,32 @@ struct DashboardView: View {
         }
     }
 
+    /// Sidebar rows draw their own selection (accent tint, like Finder) so it looks the same in
+    /// active and inactive windows and in rendered screenshots.
     private func sidebarRow(_ tab: DashboardTab) -> some View {
-        Label(tab.rawValue, systemImage: tab.symbol)
-            .tag(tab)
+        let selected = state.selectedTab == tab
+        return Button {
+            state.selectedTab = tab
+        } label: {
+            Label {
+                Text(tab.rawValue)
+                    .foregroundStyle(Color(nsColor: .labelColor))
+            } icon: {
+                Image(systemName: tab.symbol)
+                    .foregroundStyle(selected ? Color.accentColor : Color(nsColor: .secondaryLabelColor))
+            }
+            .font(.system(size: 13, weight: selected ? .medium : .regular))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(scheme == .dark ? 0.28 : 0.16) : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
     }
 
     private var isRefreshing: Bool {
@@ -711,7 +730,7 @@ struct DashboardView: View {
                     Text("Reclaimable Quick Wins")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
-                    Text("DiskPulse never auto-deletes files. Inspect in Finder, copy, or review & run in Terminal.app.")
+                    Text("Lumen never auto-deletes files. Inspect in Finder, copy, or review & run in Terminal.app.")
                         .font(.subheadline)
                         .foregroundStyle(DPColors.secondaryInk(scheme))
                 }
@@ -807,12 +826,12 @@ struct DashboardView: View {
                 .foregroundStyle(DPColors.primaryInk(scheme))
 
             VStack(alignment: .leading, spacing: 12) {
-                Text("Add DiskPulse to Your Desktop")
+                Text("Add Lumen to Your Desktop")
                     .font(.headline)
                     .foregroundStyle(DPColors.primaryInk(scheme))
                 StepRow(number: "1", text: "Right-click any empty area of your macOS Desktop.")
                 StepRow(number: "2", text: "Choose Edit Widgets… from the menu.")
-                StepRow(number: "3", text: "Search for DiskPulse and drag Small, Medium, or Large onto your Desktop (or Notification Center).")
+                StepRow(number: "3", text: "Search for Lumen and drag Small, Medium, or Large onto your Desktop (or Notification Center).")
                 Text("Tip: Right-click the placed widget → Edit Widget to switch between Categories, Top Hogs, or Smart Auto mode.")
                     .font(.caption)
                     .foregroundStyle(DPColors.secondaryInk(scheme))
@@ -833,7 +852,7 @@ struct DashboardView: View {
                     )
                 }
 
-                Text("DiskPulse has zero network entitlements and never transmits file metadata off your Mac. Full Disk Access is optional — it lets DiskPulse measure ~/.Trash, Mail, and Safari.")
+                Text("Lumen has zero network entitlements and never transmits file metadata off your Mac. Full Disk Access is optional — it lets Lumen measure ~/.Trash, Mail, and Safari.")
                     .font(.caption)
                     .foregroundStyle(DPColors.secondaryInk(scheme))
 
@@ -844,7 +863,7 @@ struct DashboardView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
 
-                    Button("Reveal DiskPulse.app") {
+                    Button("Reveal Lumen.app") {
                         state.revealAppInFinder()
                     }
                     .buttonStyle(.bordered)
@@ -856,7 +875,7 @@ struct DashboardView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
 
-                    Button("Restart DiskPulse") {
+                    Button("Restart Lumen") {
                         state.restartApp(reopenDashboard: true)
                     }
                     .buttonStyle(.bordered)
@@ -871,7 +890,7 @@ struct DashboardView: View {
                     .font(.headline)
                     .foregroundStyle(DPColors.primaryInk(scheme))
 
-                Toggle("Launch DiskPulse at login (keeps Desktop widget fresh)", isOn: Binding(
+                Toggle("Launch Lumen at login (keeps Desktop widget fresh)", isOn: Binding(
                     get: { state.launchAtLogin },
                     set: { state.toggleLaunchAtLogin($0) }
                 ))

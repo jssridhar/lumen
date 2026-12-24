@@ -82,6 +82,7 @@ final class AppState: ObservableObject {
     }
 
     init() {
+        Self.migrateFromDiskPulse()
         self.isPreviewInstance = false
         let args = CommandLine.arguments
         let demoArg = args.contains("--demo")
@@ -184,6 +185,26 @@ final class AppState: ObservableObject {
         triggerDeepScan(force: true)
         SystemMonitor.shared.start()
         AIUsageStore.shared.start()
+    }
+
+    /// One-time carry-over from the app's previous name (DiskPulse, bundle ID dev.diskpulse.app):
+    /// settings and the AI usage index, so the first launch doesn't re-index 30 days of logs.
+    private static func migrateFromDiskPulse() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "migratedFromDiskPulse") else { return }
+        defaults.set(true, forKey: "migratedFromDiskPulse")
+        if let old = UserDefaults(suiteName: "dev.diskpulse.app") {
+            for key in ["aiSyncFolderPath", "scanIntervalMinutes", "hasCompletedOnboarding"] where defaults.object(forKey: key) == nil {
+                if let value = old.object(forKey: key) { defaults.set(value, forKey: key) }
+            }
+        }
+        let fm = FileManager.default
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let oldDir = support.appendingPathComponent("DiskPulse", isDirectory: true)
+        let newDir = support.appendingPathComponent("app.uselumen.lumen", isDirectory: true)
+        if fm.fileExists(atPath: oldDir.path), !fm.fileExists(atPath: newDir.path) {
+            try? fm.moveItem(at: oldDir, to: newDir)
+        }
     }
 
     deinit {
@@ -375,7 +396,7 @@ final class AppState: ObservableObject {
         let note = safetyNote ?? (
             detectedDestructive
                 ? "This command can remove files or require administrator confirmation. Review it carefully before running in Terminal.app."
-                : "Read-only inspection command. DiskPulse will open Terminal.app so you can view full output."
+                : "Read-only inspection command. Lumen will open Terminal.app so you can view full output."
         )
         pendingTerminalCommand = TerminalCommandRequest(
             title: title,
@@ -393,12 +414,12 @@ final class AppState: ObservableObject {
             return
         }
         let tmpURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("diskpulse-cmd-\(UUID().uuidString).command")
+            .appendingPathComponent("lumen-cmd-\(UUID().uuidString).command")
         let escapedCmd = req.command.replacingOccurrences(of: "'", with: "'\\''")
         var scriptLines: [String] = [
             "#!/usr/bin/env bash",
             "trap 'rm -f \"$0\"' EXIT",
-            "echo '=== DiskPulse Terminal Command ==='",
+            "echo '=== Lumen Terminal Command ==='",
             "echo '\(escapedCmd)'",
             "echo ''",
         ]
@@ -409,8 +430,8 @@ final class AppState: ObservableObject {
         scriptLines.append(req.command)
         scriptLines.append("DP_RC=$?")
         scriptLines.append("echo ''")
-        scriptLines.append("echo \"Finished (exit $DP_RC). Refreshing DiskPulse…\"")
-        scriptLines.append("/usr/bin/open -g 'diskpulse://scan' >/dev/null 2>&1 || true")
+        scriptLines.append("echo \"Finished (exit $DP_RC). Refreshing Lumen…\"")
+        scriptLines.append("/usr/bin/open -g 'lumen://scan' >/dev/null 2>&1 || true")
         let script = scriptLines.joined(separator: "\n") + "\n"
         do {
             try script.write(to: tmpURL, atomically: true, encoding: .utf8)
@@ -547,7 +568,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            guard url.scheme == "diskpulse" else { continue }
+            guard url.scheme == "lumen" else { continue }
             switch url.host {
             case "open":
                 DispatchQueue.main.async {
@@ -588,7 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct DiskPulseApp: App {
+struct LumenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var state = AppState()
     @ObservedObject private var ai = AIUsageStore.shared
@@ -628,7 +649,7 @@ struct DiskPulseApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("DiskPulse", id: "dashboard") {
+        Window("Lumen", id: "dashboard") {
             DashboardView(state: state) {
                 NSApp.setActivationPolicy(.regular)
                 openWindow(id: "onboarding")
@@ -649,7 +670,7 @@ struct DiskPulseApp: App {
         .defaultSize(width: 1120, height: 760)
         .windowToolbarStyle(.unified)
 
-        Window("Welcome to DiskPulse", id: "onboarding") {
+        Window("Welcome to Lumen", id: "onboarding") {
             OnboardingView(state: state) {
                 dismissWindow(id: "onboarding")
                 NSApp.setActivationPolicy(.regular)

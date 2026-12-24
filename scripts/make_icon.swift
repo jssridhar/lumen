@@ -14,7 +14,7 @@ if CommandLine.arguments.count >= 4 && CommandLine.arguments[2] == "--export-ass
     exportAssetsDir = URL(fileURLWithPath: CommandLine.arguments[3], isDirectory: true)
 }
 
-let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("DiskPulse.iconset")
+let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("Lumen.iconset")
 try? FileManager.default.removeItem(at: tmpDir)
 try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
 

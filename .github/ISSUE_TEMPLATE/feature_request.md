@@ -6,7 +6,7 @@ labels: enhancement
 ---
 
 ## Problem / Idea
-What would make DiskPulse more useful or clearer?
+What would make Lumen more useful or clearer?
 
 ## Proposed Solution
 Describe the behavior, UI surface (Widget / Menu Bar / Dashboard / Onboarding), or scanner rule.

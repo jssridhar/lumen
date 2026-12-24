@@ -773,7 +773,7 @@ enum DiskScanner {
         }
 
         let opQueue = OperationQueue()
-        opQueue.name = "dev.diskpulse.app.scan"
+        opQueue.name = "app.uselumen.lumen.scan"
         opQueue.maxConcurrentOperationCount = max(8, ProcessInfo.processInfo.activeProcessorCount)
         opQueue.qualityOfService = .userInitiated
         let group = DispatchGroup()

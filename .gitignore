@@ -23,7 +23,10 @@ DerivedData/
 *.tmp
 *.log
 /tmp/
-diskpulse-verify*.json
+lumen-verify*.json
 latest-snapshot.json
 snapshot.json
 history.json
+
+# Built DMG is uploaded with the site, not committed
+website/download/

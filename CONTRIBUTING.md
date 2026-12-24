@@ -1,15 +1,15 @@
-# Contributing to DiskPulse
+# Contributing to Lumen
 
-Thanks for helping make DiskPulse faster, clearer, and even smarter for macOS!
+Thanks for helping make Lumen faster, clearer, and even smarter for macOS!
 
 ## Development Setup
 - **Requirements:** macOS 14 Sonoma or later, Xcode Command Line Tools (`xcode-select --install`), Apple Silicon (`arm64`) recommended.
-- **No external dependencies:** DiskPulse is pure SwiftUI, AppKit, Charts, AppIntents, and WidgetKit — no CocoaPods, SPM downloads, or Electron.
+- **No external dependencies:** Lumen is pure SwiftUI, AppKit, Charts, AppIntents, and WidgetKit — no CocoaPods, SPM downloads, or Electron.
 
 ### Build & Run Locally
 ```bash
 ./scripts/build.sh
-open /Applications/DiskPulse.app
+open /Applications/Lumen.app
 ```
 
 ### Build Without Installing (CI / Quick Check)
@@ -20,7 +20,7 @@ open /Applications/DiskPulse.app
 ### Demo Mode (Synthetic Data)
 Always test UI changes and capture screenshots using synthetic demo data so real file paths never enter commits or screenshots:
 ```bash
-open /Applications/DiskPulse.app --args --demo --no-onboarding
+open /Applications/Lumen.app --args --demo --no-onboarding
 ```
 
 ### Build Showcase Screenshots & Demo Video

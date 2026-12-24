@@ -8,8 +8,8 @@ if [[ "${1:-}" == "--no-install" ]]; then
     INSTALL=0
 fi
 
-BUNDLE_ID="${DISKPULSE_BUNDLE_ID:-dev.diskpulse.app}"
-SIGN_ID="${DISKPULSE_SIGN_ID:-}"
+BUNDLE_ID="${LUMEN_BUNDLE_ID:-app.uselumen.lumen}"
+SIGN_ID="${LUMEN_SIGN_ID:-}"
 TEAM_ID=""
 
 if [[ -z "$SIGN_ID" ]]; then
@@ -25,21 +25,21 @@ if [[ -n "$SIGN_ID" && "$SIGN_ID" != "-" ]]; then
         TEAM_ID="$(echo "$CERT_PEM" | openssl x509 -noout -subject 2>/dev/null | sed -nE 's/.*OU *= *([A-Z0-9]+).*/\1/p' | head -n 1 || true)"
     fi
     if [[ -n "$TEAM_ID" ]]; then
-        APP_GROUP_ID="${DISKPULSE_APP_GROUP_ID:-${TEAM_ID}.${BUNDLE_ID}}"
+        APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-${TEAM_ID}.${BUNDLE_ID}}"
     else
-        APP_GROUP_ID="${DISKPULSE_APP_GROUP_ID:-group.${BUNDLE_ID}}"
+        APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-group.${BUNDLE_ID}}"
     fi
     echo "==> Signing with certificate (Team ID detected: ${TEAM_ID:-none})"
 else
     SIGN_ID="-"
-    APP_GROUP_ID="${DISKPULSE_APP_GROUP_ID:-group.${BUNDLE_ID}}"
+    APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-group.${BUNDLE_ID}}"
     echo "==> No Apple Development certificate found — using ad-hoc signing"
 fi
 
 echo "==> Bundle ID: $BUNDLE_ID | App Group: $APP_GROUP_ID"
 
-STAGED_APP="$BUILD_DIR/DiskPulse.app"
-WIDGET_REL="Contents/PlugIns/DiskPulseWidget.appex"
+STAGED_APP="$BUILD_DIR/Lumen.app"
+WIDGET_REL="Contents/PlugIns/LumenWidget.appex"
 SDK_PATH="$(xcrun --show-sdk-path --sdk macosx)"
 TARGET="arm64-apple-macos14.0"
 
@@ -50,7 +50,7 @@ mkdir -p "$BUILD_DIR"
 echo "==> Generating AppIcon.icns and PNG brand assets..."
 xcrun --sdk macosx swift "$PROJECT_DIR/scripts/make_icon.swift" "$BUILD_DIR/AppIcon.icns" --export-assets "$PROJECT_DIR/assets"
 
-echo "==> Compiling DiskPulse host app..."
+echo "==> Compiling Lumen host app..."
 xcrun --sdk macosx swiftc \
     -target "$TARGET" \
     -sdk "$SDK_PATH" \
@@ -62,7 +62,7 @@ xcrun --sdk macosx swiftc \
     -framework WidgetKit \
     -framework ServiceManagement \
     -lsqlite3 \
-    -o "$BUILD_DIR/DiskPulse" \
+    -o "$BUILD_DIR/Lumen" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
     "$PROJECT_DIR/Shared/SharedStore.swift" \
     "$PROJECT_DIR/Shared/DesignSystem.swift" \
@@ -75,9 +75,9 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
     "$PROJECT_DIR/App/DashboardView.swift" \
-    "$PROJECT_DIR/App/DiskPulseApp.swift"
+    "$PROJECT_DIR/App/LumenApp.swift"
 
-echo "==> Compiling DiskPulseWidget extension..."
+echo "==> Compiling LumenWidget extension..."
 xcrun --sdk macosx swiftc \
     -target "$TARGET" \
     -sdk "$SDK_PATH" \
@@ -87,13 +87,13 @@ xcrun --sdk macosx swiftc \
     -framework WidgetKit \
     -framework SwiftUI \
     -framework AppIntents \
-    -o "$BUILD_DIR/DiskPulseWidget" \
+    -o "$BUILD_DIR/LumenWidget" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
     "$PROJECT_DIR/Shared/SharedStore.swift" \
     "$PROJECT_DIR/Shared/DesignSystem.swift" \
-    "$PROJECT_DIR/Widget/DiskPulseTimelineProvider.swift" \
-    "$PROJECT_DIR/Widget/DiskPulseWidgetViews.swift" \
-    "$PROJECT_DIR/Widget/DiskPulseWidgetBundle.swift"
+    "$PROJECT_DIR/Widget/LumenTimelineProvider.swift" \
+    "$PROJECT_DIR/Widget/LumenWidgetViews.swift" \
+    "$PROJECT_DIR/Widget/LumenWidgetBundle.swift"
 
 render_template() {
     local src="$1"
@@ -108,13 +108,13 @@ echo "==> Assembling $STAGED_APP..."
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources"
 mkdir -p "$STAGED_APP/$WIDGET_REL/Contents/MacOS" "$STAGED_APP/$WIDGET_REL/Contents/Resources"
 
-cp "$BUILD_DIR/DiskPulse" "$STAGED_APP/Contents/MacOS/DiskPulse"
+cp "$BUILD_DIR/Lumen" "$STAGED_APP/Contents/MacOS/Lumen"
 cp "$BUILD_DIR/AppIcon.icns" "$STAGED_APP/Contents/Resources/AppIcon.icns"
 cp "$PROJECT_DIR/Resources/model-prices.json" "$STAGED_APP/Contents/Resources/model-prices.json"
 render_template "$PROJECT_DIR/Resources/App-Info.plist" "$STAGED_APP/Contents/Info.plist"
 render_template "$PROJECT_DIR/Resources/App.entitlements" "$BUILD_DIR/App.entitlements"
 
-cp "$BUILD_DIR/DiskPulseWidget" "$STAGED_APP/$WIDGET_REL/Contents/MacOS/DiskPulseWidget"
+cp "$BUILD_DIR/LumenWidget" "$STAGED_APP/$WIDGET_REL/Contents/MacOS/LumenWidget"
 render_template "$PROJECT_DIR/Resources/Widget-Info.plist" "$STAGED_APP/$WIDGET_REL/Contents/Info.plist"
 render_template "$PROJECT_DIR/Resources/Widget.entitlements" "$BUILD_DIR/Widget.entitlements"
 
@@ -137,11 +137,11 @@ if [[ "$INSTALL" -eq 0 ]]; then
     exit 0
 fi
 
-APP_BUNDLE="/Applications/DiskPulse.app"
+APP_BUNDLE="/Applications/Lumen.app"
 WIDGET_BUNDLE="$APP_BUNDLE/$WIDGET_REL"
 
-echo "==> Stopping any running DiskPulse..."
-pkill -f "/Applications/DiskPulse.app/Contents/MacOS/DiskPulse" || true
+echo "==> Stopping any running Lumen..."
+pkill -f "/Applications/Lumen.app/Contents/MacOS/Lumen" || true
 sleep 0.5
 
 # Remove any legacy widget registration if present so Widget Gallery never shows duplicates

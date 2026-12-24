@@ -36,14 +36,14 @@ public struct DeltaInfo: Sendable {
 
 public enum SharedStore {
     public static var appGroupID: String {
-        if let val = Bundle.main.object(forInfoDictionaryKey: "DiskPulseAppGroupID") as? String, !val.isEmpty {
+        if let val = Bundle.main.object(forInfoDictionaryKey: "LumenAppGroupID") as? String, !val.isEmpty {
             return val
         }
-        return "group.dev.diskpulse.app"
+        return "group.app.uselumen.lumen"
     }
 
     public static var baseBundleID: String {
-        let raw = Bundle.main.bundleIdentifier ?? "dev.diskpulse.app"
+        let raw = Bundle.main.bundleIdentifier ?? "app.uselumen.lumen"
         if raw.hasSuffix(".widget") {
             return String(raw.dropLast(".widget".count))
         }

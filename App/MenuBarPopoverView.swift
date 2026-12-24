@@ -25,8 +25,8 @@ struct MenuBarPopoverView: View {
 
             Divider()
             footer
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
         }
         .frame(width: 360)
         .background(DPColors.popoverBackground(scheme))
@@ -36,7 +36,7 @@ struct MenuBarPopoverView: View {
         HStack(spacing: 8) {
             DPAppGlyph(size: 22)
             VStack(alignment: .leading, spacing: 0) {
-                Text("DiskPulse")
+                Text("Lumen")
                     .font(.system(size: 13, weight: .semibold))
                 Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     .font(.system(size: 11))
@@ -126,29 +126,30 @@ struct MenuBarPopoverView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 0) {
-            Button("Open DiskPulse") { onOpenDashboard(.ai, nil) }
+        HStack(spacing: 8) {
+            Button {
+                onOpenDashboard(.ai, nil)
+            } label: {
+                Text("Open Lumen").frame(minWidth: 84)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+
+            Button {
+                onOpenDashboard(.settings, nil)
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(.bordered)
+            .help("Settings")
+
             Spacer()
-            Button("Storage Settings…") { state.openStorageSettings() }
+
             Button("Quit") { state.quitExplicitly() }
+                .buttonStyle(.bordered)
+                .keyboardShortcut("q")
         }
-        .buttonStyle(PopoverFooterButtonStyle())
-    }
-}
-
-private struct PopoverFooterButtonStyle: ButtonStyle {
-    @State private var hovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)))
-            )
-            .onHover { hovering = $0 }
+        .controlSize(.regular)
     }
 }
 
@@ -187,12 +188,15 @@ private struct SummaryTiles: View {
 
     var body: some View {
         let today = ai.summary?.allToday
+        let weekCost = ai.summary?.providers.reduce(0) { $0 + $1.week.cost } ?? 0
+        let dailyAvg = weekCost / 7
         Grid(horizontalSpacing: 8, verticalSpacing: 8) {
             GridRow {
                 tile(title: "AI spend today",
                      value: today.map { AICostFmt.usd($0.cost) } ?? "—",
-                     detail: today.map { "\(TokFmt.compact($0.total)) tokens" } ?? "Indexing…",
-                     fraction: nil, tint: .clear) { onOpenDashboard(.ai, nil) }
+                     detail: today.map { _ in dailyAvg > 0 ? "avg \(AICostFmt.usd(dailyAvg))/day" : "no spend this week" } ?? "Indexing…",
+                     fraction: today.map { dailyAvg > 0 ? $0.cost / (dailyAvg * 2) : 0 },
+                     tint: AdaptiveTone.warning.accent) { onOpenDashboard(.ai, nil) }
                 tile(title: "CPU",
                      value: TokFmt.percent(sys.cpuPercent),
                      detail: String(format: "Load %.2f", sys.loadAverage.0),
@@ -209,7 +213,43 @@ private struct SummaryTiles: View {
                      detail: "free · \(state.snapshot.usedPercent)% used",
                      fraction: state.snapshot.usedFraction, tint: DPColors.pressureTone(for: state.snapshot.usedFraction).accent) { onOpenDashboard(.overview, nil) }
             }
+            GridRow {
+                networkTile.gridCellColumns(2)
+            }
         }
+    }
+
+    private var networkTile: some View {
+        Button { onOpenDashboard(.system, nil) } label: {
+            HStack(spacing: 14) {
+                Text("Network")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.down").font(.system(size: 9, weight: .bold)).foregroundStyle(AdaptiveTone.info.accent)
+                    Text(NetFmt.rate(sys.netDownBytesPerSec))
+                }
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.up").font(.system(size: 9, weight: .bold)).foregroundStyle(AdaptiveTone.violet.accent)
+                    Text(NetFmt.rate(sys.netUpBytesPerSec))
+                }
+                Spacer(minLength: 4)
+                if let iface = sys.netInterface {
+                    Text([iface, sys.netAddress].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .monospacedDigit()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DPColors.cardSurface(scheme)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DPColors.cardBorder(scheme), lineWidth: 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func tile(title: String, value: String, detail: String, fraction: Double?, tint: Color, action: @escaping () -> Void) -> some View {

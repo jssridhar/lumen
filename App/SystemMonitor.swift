@@ -73,8 +73,26 @@ final class SystemMonitor: ObservableObject {
     private var prevNet: (time: TimeInterval, counters: [String: (rx: UInt64, tx: UInt64)])?
     private var processViewers = 0
     private var isSamplingProcesses = false
+    private var isPreview = false
 
     private init() {}
+
+    /// Screenshot renderer only: fixed readings instead of live sampling.
+    func injectPreview(cpu: [Double], memory: [Double], used: Int64, app: Int64, wired: Int64, compressed: Int64, cached: Int64,
+                       swap: Int64, swapTotal: Int64, down: [Double], up: [Double], apps: [AppResourceSample]) {
+        isPreview = true
+        cpuHistory = cpu; cpuPercent = cpu.last ?? 0
+        memoryHistory = memory; memoryUsedBytes = used
+        appMemoryBytes = app; wiredBytes = wired; compressedBytes = compressed; cachedFilesBytes = cached
+        swapUsedBytes = swap; swapTotalBytes = swapTotal
+        netDownHistory = down; netUpHistory = up
+        netDownBytesPerSec = down.last ?? 0; netUpBytesPerSec = up.last ?? 0
+        netReceivedSinceBoot = 48_200_000_000; netSentSinceBoot = 6_900_000_000
+        netInterface = "en0"; netAddress = "192.168.1.20"
+        loadAverage = (3.42, 3.10, 2.87); uptime = 4 * 86_400 + 6 * 3600
+        pressure = .normal
+        topApps = apps; aiApps = apps.filter { $0.aiProvider != nil }
+    }
 
     func start() {
         guard timer == nil else { return }
@@ -86,6 +104,7 @@ final class SystemMonitor: ObservableObject {
 
     /// Call from onAppear/onDisappear of views that show per-app numbers.
     func setProcessViewerVisible(_ visible: Bool) {
+        guard !isPreview else { return }
         processViewers = max(0, processViewers + (visible ? 1 : -1))
         if processViewers > 0 && procTimer == nil {
             sampleProcesses()

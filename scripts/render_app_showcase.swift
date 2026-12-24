@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import Foundation
 
-// Preview-only shim types mirroring DiskPulseApp.swift so real SwiftUI views render with 100% DemoData.
+// Preview-only shim types mirroring LumenApp.swift so real SwiftUI views render with 100% DemoData.
 enum DashboardTab: String, CaseIterable, Identifiable {
     case ai = "AI Usage"
     case system = "System"
@@ -101,7 +101,7 @@ func renderPNG<V: View>(_ view: V, to url: URL, width: CGFloat, height: CGFloat,
     win.contentView = hosting
     win.isOpaque = false
     win.backgroundColor = .clear
-    win.orderBack(nil)
+    win.makeKeyAndOrderFront(nil)
 
     // Let SwiftUI, AppKit NavigationSplitView, Charts, and Lists settle
     for _ in 0..<8 {
@@ -180,7 +180,7 @@ struct MenuBarShowcaseFrame: View {
             VStack(spacing: 0) {
                 HStack(spacing: 14) {
                     Image(systemName: "apple.logo").font(.system(size: 12))
-                    Text("DiskPulse").font(.system(size: 12, weight: .semibold))
+                    Text("Lumen").font(.system(size: 12, weight: .semibold))
                     Spacer()
                     HStack(spacing: 5) {
                         Image(systemName: "internaldrive.fill")
@@ -263,7 +263,7 @@ struct SocialPreviewBanner: View {
                     HStack(spacing: 16) {
                         DPAppGlyph(size: 72)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("DiskPulse")
+                            Text("Lumen")
                                 .font(.system(size: 52, weight: .heavy, design: .rounded))
                                 .foregroundStyle(.white)
                             Text("for macOS")
@@ -347,10 +347,28 @@ struct AppShowcaseRenderer {
 
         // Ensure NSApplication exists for NSHostingView / NSWindow rendering of AppKit controls & NavigationSplitView
         let _ = NSApplication.shared
-        NSApp.setActivationPolicy(.prohibited)
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate(ignoringOtherApps: true)
 
         let snap = DemoData.snapshot
         let hist = DemoData.history
+        AIUsageStore.shared.injectPreview(DemoAI.summary())
+        DemoAI.injectSystem()
+
+        // Full-length AI Usage page for the website (synthetic data)
+        for (file, scheme) in [("ai-usage-full-dark.png", ColorScheme.dark), ("ai-usage-full-light.png", .light)] {
+            let page = AIUsagePage().padding(28).frame(width: 1100, height: 1860, alignment: .top).background(DPColors.windowCanvas(scheme))
+            try renderPNG(page, to: shotsDir.appendingPathComponent(file), width: 1100, height: 1860, colorScheme: scheme)
+        }
+
+        // AI Usage and System pages (synthetic data)
+        for (tab, file, scheme) in [(DashboardTab.ai, "dashboard-ai-usage-dark.png", ColorScheme.dark), (.ai, "dashboard-ai-usage-light.png", .light),
+                                    (.system, "dashboard-system-dark.png", .dark), (.system, "dashboard-system-light.png", .light)] {
+            let st = AppState(snapshot: snap, history: hist)
+            st.selectedTab = tab
+            try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: st)),
+                          to: shotsDir.appendingPathComponent(file), width: 1136, height: 772, colorScheme: scheme)
+        }
 
         // 1. Menu Bar Popover (Dark)
         let popDarkState = AppState(snapshot: snap, history: hist)
@@ -367,7 +385,7 @@ struct AppShowcaseRenderer {
         // 3. Dashboard Overview (Dark)
         let ovState = AppState(snapshot: snap, history: hist)
         ovState.selectedTab = .overview
-        try renderPNG(DashboardWindowFrame(title: "DiskPulse", content: DashboardView(state: ovState)),
+        try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: ovState)),
                       to: shotsDir.appendingPathComponent("dashboard-overview.png"),
                       width: 1136, height: 772, colorScheme: .dark)
 
@@ -375,7 +393,7 @@ struct AppShowcaseRenderer {
         let hogsState = AppState(snapshot: snap, history: hist)
         hogsState.selectedTab = .hogs
         hogsState.selectedCategory = nil
-        try renderPNG(DashboardWindowFrame(title: "DiskPulse", content: DashboardView(state: hogsState, initialExpandedHogIDs: ["demo-video"])),
+        try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: hogsState, initialExpandedHogIDs: ["demo-video"])),
                       to: shotsDir.appendingPathComponent("dashboard-hogs.png"),
                       width: 1136, height: 772, colorScheme: .dark)
 
@@ -383,14 +401,14 @@ struct AppShowcaseRenderer {
         let sysState = AppState(snapshot: snap, history: hist)
         sysState.selectedTab = .hogs
         sysState.selectedCategory = .system
-        try renderPNG(DashboardWindowFrame(title: "DiskPulse", content: DashboardView(state: sysState)),
+        try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: sysState)),
                       to: shotsDir.appendingPathComponent("dashboard-system-breakdown.png"),
                       width: 1136, height: 772, colorScheme: .dark)
 
         // 6. Reclaimable Quick Wins (Light Mode proof + Run in Terminal buttons)
         let recState = AppState(snapshot: snap, history: hist)
         recState.selectedTab = .reclaim
-        try renderPNG(DashboardWindowFrame(title: "DiskPulse", content: DashboardView(state: recState)),
+        try renderPNG(DashboardWindowFrame(title: "Lumen", content: DashboardView(state: recState)),
                       to: shotsDir.appendingPathComponent("dashboard-reclaim.png"),
                       width: 1136, height: 772, colorScheme: .light)
 

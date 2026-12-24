@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    name: Build DiskPulse (arm64)
+    name: Build Lumen (arm64)
     runs-on: macos-15
 
     steps:
@@ -32,13 +32,13 @@ jobs:
           echo "Checking for network APIs..."
           ! grep -rnE "URLSession|http://|https://" App/ Shared/ Widget/
 
-      - name: Build DiskPulse.app + WidgetKit extension (ad-hoc signed)
+      - name: Build Lumen.app + WidgetKit extension (ad-hoc signed)
         run: |
           chmod +x scripts/build.sh
           ./scripts/build.sh --no-install
 
       - name: Verify bundle signature and structure
         run: |
-          test -f build/DiskPulse.app/Contents/MacOS/DiskPulse
-          test -f build/DiskPulse.app/Contents/PlugIns/DiskPulseWidget.appex/Contents/MacOS/DiskPulseWidget
-          codesign --verify --deep --strict --verbose=2 build/DiskPulse.app
+          test -f build/Lumen.app/Contents/MacOS/Lumen
+          test -f build/Lumen.app/Contents/PlugIns/LumenWidget.appex/Contents/MacOS/LumenWidget
+          codesign --verify --deep --strict --verbose=2 build/Lumen.app

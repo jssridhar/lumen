@@ -2,21 +2,21 @@ import SwiftUI
 import WidgetKit
 import AppIntents
 
-struct DiskPulseWidgetEntryView: View {
+struct LumenWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
-    let entry: DiskPulseEntry
+    let entry: LumenEntry
 
     var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                SmallDiskPulseView(entry: entry)
+                SmallLumenView(entry: entry)
             case .systemMedium:
-                MediumDiskPulseView(entry: entry)
+                MediumLumenView(entry: entry)
             case .systemLarge:
-                LargeDiskPulseView(entry: entry)
+                LargeLumenView(entry: entry)
             default:
-                MediumDiskPulseView(entry: entry)
+                MediumLumenView(entry: entry)
             }
         }
         .containerBackground(for: .widget) {
@@ -51,9 +51,9 @@ private struct WidgetBackgroundSurface: View {
 
 // MARK: - Small Widget
 
-private struct SmallDiskPulseView: View {
+private struct SmallLumenView: View {
     @Environment(\.colorScheme) private var scheme
-    let entry: DiskPulseEntry
+    let entry: LumenEntry
 
     private var snap: StorageSnapshot { entry.snapshot }
 
@@ -122,15 +122,15 @@ private struct SmallDiskPulseView: View {
             }
         }
         .padding(2)
-        .widgetURL(URL(string: "diskpulse://open"))
+        .widgetURL(URL(string: "lumen://open"))
     }
 }
 
 // MARK: - Medium Widget
 
-private struct MediumDiskPulseView: View {
+private struct MediumLumenView: View {
     @Environment(\.colorScheme) private var scheme
-    let entry: DiskPulseEntry
+    let entry: LumenEntry
 
     private var snap: StorageSnapshot { entry.snapshot }
 
@@ -216,8 +216,8 @@ private struct MediumDiskPulseView: View {
                 if showHogs {
                     let maxB = max(1, snap.topHogs.first?.bytes ?? 1)
                     ForEach(snap.topHogs.prefix(5)) { hog in
-                        let urlStr = "diskpulse://reveal?path=" + (hog.path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
-                        Link(destination: URL(string: urlStr) ?? URL(string: "diskpulse://open")!) {
+                        let urlStr = "lumen://reveal?path=" + (hog.path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+                        Link(destination: URL(string: urlStr) ?? URL(string: "lumen://open")!) {
                             CompactBarRow(
                                 label: hog.pinpointedTitle,
                                 value: ByteFmt.format(hog.bytes),
@@ -243,15 +243,15 @@ private struct MediumDiskPulseView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 2)
-        .widgetURL(URL(string: "diskpulse://open"))
+        .widgetURL(URL(string: "lumen://open"))
     }
 }
 
 // MARK: - Large Widget
 
-private struct LargeDiskPulseView: View {
+private struct LargeLumenView: View {
     @Environment(\.colorScheme) private var scheme
-    let entry: DiskPulseEntry
+    let entry: LumenEntry
 
     private var snap: StorageSnapshot { entry.snapshot }
 
@@ -354,7 +354,7 @@ private struct LargeDiskPulseView: View {
                 let maxB = max(1, snap.topHogs.first?.bytes ?? 1)
                 ForEach(snap.topHogs.prefix(5)) { hog in
                     let encoded = hog.path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                    Link(destination: URL(string: "diskpulse://reveal?path=\(encoded)") ?? URL(string: "diskpulse://open")!) {
+                    Link(destination: URL(string: "lumen://reveal?path=\(encoded)") ?? URL(string: "lumen://open")!) {
                         CompactBarRow(
                             label: hog.pinpointedTitle,
                             value: ByteFmt.format(hog.bytes),
@@ -370,7 +370,7 @@ private struct LargeDiskPulseView: View {
 
             Spacer(minLength: 0)
 
-            Link(destination: URL(string: "diskpulse://reclaim")!) {
+            Link(destination: URL(string: "lumen://reclaim")!) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 10, weight: .semibold))
@@ -398,7 +398,7 @@ private struct LargeDiskPulseView: View {
             }
         }
         .padding(2)
-        .widgetURL(URL(string: "diskpulse://open"))
+        .widgetURL(URL(string: "lumen://open"))
     }
 }
 

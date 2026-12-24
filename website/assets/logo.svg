@@ -1,0 +1,83 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="45" y1="45" x2="467" y2="467" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B101D"/>
+      <stop offset="52%" stop-color="#121A2D"/>
+      <stop offset="100%" stop-color="#18223A"/>
+    </linearGradient>
+    <radialGradient id="glowV" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(154 164) rotate(90) scale(215)">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowT" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(368 358) rotate(90) scale(225)">
+      <stop offset="0%" stop-color="#14B8A6" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#14B8A6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="45" y1="45" x2="467" y2="467" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="disc" x1="256" y1="162" x2="256" y2="350" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2943" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0E1423" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="256" y1="45" x2="256" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="pulseGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="ringGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#050812" flood-opacity="0.42"/>
+    </filter>
+    <clipPath id="squircle">
+      <rect x="45" y="45" width="422" height="422" rx="96" ry="96"/>
+    </clipPath>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="45" y="45" width="422" height="422" rx="96" ry="96" fill="url(#bg)"/>
+  </g>
+  <g clip-path="url(#squircle)">
+    <rect x="45" y="45" width="422" height="422" fill="url(#glowV)"/>
+    <rect x="45" y="45" width="422" height="422" fill="url(#glowT)"/>
+    <rect x="45" y="45" width="422" height="220" fill="url(#sheen)"/>
+
+    <!-- Recessed Track -->
+    <circle cx="256" cy="256" r="141" stroke="#FFFFFF" stroke-opacity="0.055" stroke-width="52" fill="none"/>
+    <circle cx="256" cy="256" r="141" stroke="#03050D" stroke-opacity="0.58" stroke-width="46" fill="none"/>
+
+    <!-- Segmented Storage Arcs (r=141, circumference ≈ 885.93) with uniform crisp gaps -->
+    <g transform="rotate(-90 256 256)" fill="none" stroke-linecap="round" stroke-width="38" filter="url(#ringGlow)">
+      <circle cx="256" cy="256" r="141" stroke="#8B5CF6" stroke-dasharray="146 740" stroke-dashoffset="-49"/>
+      <circle cx="256" cy="256" r="141" stroke="#3B82F6" stroke-dasharray="115 771" stroke-dashoffset="-275"/>
+      <circle cx="256" cy="256" r="141" stroke="#F97316" stroke-dasharray="106 780" stroke-dashoffset="-470"/>
+      <circle cx="256" cy="256" r="141" stroke="#F59E0B" stroke-dasharray="66 820" stroke-dashoffset="-656"/>
+      <circle cx="256" cy="256" r="141" stroke="#14B8A6" stroke-dasharray="53 833" stroke-dashoffset="-802"/>
+    </g>
+
+    <!-- Inner Frosted Disc -->
+    <circle cx="256" cy="256" r="95" fill="url(#disc)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5"/>
+
+    <!-- DiskPulse Waveform -->
+    <g filter="url(#pulseGlow)">
+      <path d="M186 258 H224 L237 231 L252 305 L269 197 L283 273 L294 258 H326"
+            stroke="#FFFFFF" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="269" cy="197" r="8.5" fill="#73F5F0"/>
+    </g>
+  </g>
+  <rect x="45" y="45" width="422" height="422" rx="96" ry="96" fill="none" stroke="url(#rim)" stroke-width="3.2"/>
+</svg>

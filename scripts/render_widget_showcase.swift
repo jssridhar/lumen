@@ -4,8 +4,8 @@ import WidgetKit
 import AppIntents
 import Foundation
 
-// Mirror WidgetFocusMode, RefreshStorageIntent & DiskPulseEntry so the real DiskPulseWidgetViews.swift renders cleanly outside WidgetKit.
-struct DiskPulseEntry: TimelineEntry {
+// Mirror WidgetFocusMode, RefreshStorageIntent & LumenEntry so the real LumenWidgetViews.swift renders cleanly outside WidgetKit.
+struct LumenEntry: TimelineEntry {
     let date: Date
     let snapshot: StorageSnapshot
     let history: [HistoryPoint]
@@ -26,14 +26,14 @@ enum WidgetFocusMode: String, AppEnum {
     ]
 }
 
-struct DiskPulseConfigIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "DiskPulse Configuration"
+struct LumenConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Lumen Configuration"
     @Parameter(title: "Focus Mode", default: .smartAuto)
     var focusMode: WidgetFocusMode
 }
 
 struct RefreshStorageIntent: AppIntent {
-    static var title: LocalizedStringResource = "Refresh DiskPulse"
+    static var title: LocalizedStringResource = "Refresh Lumen"
     func perform() async throws -> some IntentResult { .result() }
 }
 
@@ -86,9 +86,9 @@ struct WidgetShowcaseRenderer {
         let hist = DemoData.history
         let delta = SharedStore.computeDelta(history: hist, currentFree: snap.freeBytes)
 
-        let smallEntry = DiskPulseEntry(date: Date(), snapshot: snap, history: hist, delta: delta, focusMode: .smartAuto, isPlaceholder: false)
-        let medEntry = DiskPulseEntry(date: Date(), snapshot: snap, history: hist, delta: delta, focusMode: .topHogs, isPlaceholder: false)
-        let largeEntry = DiskPulseEntry(date: Date(), snapshot: snap, history: hist, delta: delta, focusMode: .smartAuto, isPlaceholder: false)
+        let smallEntry = LumenEntry(date: Date(), snapshot: snap, history: hist, delta: delta, focusMode: .smartAuto, isPlaceholder: false)
+        let medEntry = LumenEntry(date: Date(), snapshot: snap, history: hist, delta: delta, focusMode: .topHogs, isPlaceholder: false)
+        let largeEntry = LumenEntry(date: Date(), snapshot: snap, history: hist, delta: delta, focusMode: .smartAuto, isPlaceholder: false)
 
         let canvas = ZStack {
             LinearGradient(
@@ -108,14 +108,14 @@ struct WidgetShowcaseRenderer {
             HStack(alignment: .center, spacing: 26) {
                 VStack(alignment: .trailing, spacing: 20) {
                     WidgetShell(width: 170, height: 170, caption: "Small · Capacity Gauge", content:
-                        SmallDiskPulseView(entry: smallEntry)
+                        SmallLumenView(entry: smallEntry)
                     )
                     WidgetShell(width: 364, height: 170, caption: "Medium · Top Space Hogs", content:
-                        MediumDiskPulseView(entry: medEntry)
+                        MediumLumenView(entry: medEntry)
                     )
                 }
                 WidgetShell(width: 364, height: 382, caption: "Large · Full Breakdown + Trend + Quick Wins", content:
-                    LargeDiskPulseView(entry: largeEntry)
+                    LargeLumenView(entry: largeEntry)
                 )
             }
             .environment(\.colorScheme, .dark)

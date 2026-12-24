@@ -26,6 +26,7 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/App/AIPricing.swift" \
     "$PROJECT_DIR/App/SystemMonitor.swift" \
     "$PROJECT_DIR/App/AIUsageView.swift" \
+    "$PROJECT_DIR/scripts/DemoAI.swift" \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
     "$PROJECT_DIR/App/DashboardView.swift" \
@@ -33,10 +34,10 @@ xcrun --sdk macosx swiftc \
 
 echo "==> Preparing showcase widget views (read-only copy)..."
 sed \
-    -e 's/^private struct SmallDiskPulseView/struct SmallDiskPulseView/' \
-    -e 's/^private struct MediumDiskPulseView/struct MediumDiskPulseView/' \
-    -e 's/^private struct LargeDiskPulseView/struct LargeDiskPulseView/' \
-    "$PROJECT_DIR/Widget/DiskPulseWidgetViews.swift" > "$OUT_DIR/DiskPulseWidgetViews.swift"
+    -e 's/^private struct SmallLumenView/struct SmallLumenView/' \
+    -e 's/^private struct MediumLumenView/struct MediumLumenView/' \
+    -e 's/^private struct LargeLumenView/struct LargeLumenView/' \
+    "$PROJECT_DIR/Widget/LumenWidgetViews.swift" > "$OUT_DIR/LumenWidgetViews.swift"
 
 echo "==> Compiling widget showcase renderer..."
 xcrun --sdk macosx swiftc \
@@ -52,7 +53,7 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/Shared/SharedStore.swift" \
     "$PROJECT_DIR/Shared/DesignSystem.swift" \
     "$PROJECT_DIR/App/DemoData.swift" \
-    "$OUT_DIR/DiskPulseWidgetViews.swift" \
+    "$OUT_DIR/LumenWidgetViews.swift" \
     "$PROJECT_DIR/scripts/render_widget_showcase.swift"
 
 echo "==> Rendering screenshots from 100% synthetic DemoData..."

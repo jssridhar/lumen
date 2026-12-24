@@ -11,7 +11,7 @@ struct OnboardingView: View {
             // Top step progress header
             HStack(spacing: 12) {
                 DPAppGlyph(size: 28)
-                Text("DiskPulse")
+                Text("Lumen")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(DPColors.primaryInk(scheme))
                 Spacer()
@@ -154,7 +154,7 @@ struct OnboardingView: View {
                     Text("Folder Access (Optional)")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
-                    Text("DiskPulse works immediately in Standard Mode. Grant Full Disk Access only if you want Trash, Mail, and protected folders measured accurately.")
+                    Text("Lumen works immediately in Standard Mode. Grant Full Disk Access only if you want Trash, Mail, and protected folders measured accurately.")
                         .font(.callout)
                         .foregroundStyle(DPColors.secondaryInk(scheme))
                 }
@@ -202,7 +202,7 @@ struct OnboardingView: View {
                 Button {
                     state.revealAppInFinder()
                 } label: {
-                    Label("Reveal DiskPulse.app", systemImage: "folder")
+                    Label("Reveal Lumen.app", systemImage: "folder")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
@@ -227,7 +227,7 @@ struct OnboardingView: View {
             }
             .padding(.top, 2)
 
-            Text("Tip: Click \"Reveal DiskPulse.app\" and drag it into Privacy & Security → Full Disk Access, then switch the toggle on.")
+            Text("Tip: Click \"Reveal Lumen.app\" and drag it into Privacy & Security → Full Disk Access, then switch the toggle on.")
                 .font(.caption)
                 .foregroundStyle(DPColors.tertiaryInk(scheme))
         }
@@ -300,7 +300,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 10) {
                 OnboardingStepLine(number: "1", text: "Right-click any empty spot on your macOS Desktop.")
                 OnboardingStepLine(number: "2", text: "Choose Edit Widgets… from the context menu.")
-                OnboardingStepLine(number: "3", text: "Search for DiskPulse and drag Small, Medium, or Large onto your Desktop.")
+                OnboardingStepLine(number: "3", text: "Search for Lumen and drag Small, Medium, or Large onto your Desktop.")
             }
 
             Toggle(isOn: Binding(
@@ -308,7 +308,7 @@ struct OnboardingView: View {
                 set: { state.toggleLaunchAtLogin($0) }
             )) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Launch DiskPulse at login")
+                    Text("Launch Lumen at login")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(DPColors.primaryInk(scheme))
                     Text("Keeps your Menu Bar gauge and Desktop Widgets silently fresh.")
