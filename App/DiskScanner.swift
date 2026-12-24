@@ -22,7 +22,19 @@ struct SimulatorRuntimeInfo: Sendable {
 }
 
 enum PermissionChecker {
+    private static let fdaLock = NSLock()
+    nonisolated(unsafe) private static var fdaCache: (value: Bool, at: Date)?
+
+    /// Cached for 5 s: the scanner asks for every protected folder it might enter.
     static func hasFullDiskAccess() -> Bool {
+        fdaLock.lock(); defer { fdaLock.unlock() }
+        if let c = fdaCache, Date().timeIntervalSince(c.at) < 5 { return c.value }
+        let v = probeFullDiskAccess()
+        fdaCache = (v, Date())
+        return v
+    }
+
+    private static func probeFullDiskAccess() -> Bool {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let probes = [
             "/Library/Application Support/com.apple.TCC",
@@ -38,7 +50,19 @@ enum PermissionChecker {
         return false
     }
 
+    /// Folders macOS asks about one by one (Desktop, Documents, Downloads, Photos, Music, Movies).
+    /// Lumen only opens them once Full Disk Access is on, which covers all of them, so no per-folder prompts appear.
+    static func isPrivacyProtected(_ path: String) -> Bool {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for name in ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Library/Mobile Documents", "Library/CloudStorage"] {
+            let root = "\(home)/\(name)"
+            if path == root || path.hasPrefix(root + "/") { return true }
+        }
+        return false
+    }
+
     static func canReadDirectory(_ path: String) -> Bool {
+        if isPrivacyProtected(path) && !hasFullDiskAccess() { return false }
         if let dir = opendir(path) {
             closedir(dir)
             return true
@@ -49,8 +73,8 @@ enum PermissionChecker {
 
     static func blockedUserFolders(home: String) -> [String] {
         if hasFullDiskAccess() { return [] }
-        let candidates = ["\(home)/Documents", "\(home)/Downloads", "\(home)/Desktop"]
-        return candidates.filter { !canReadDirectory($0) }
+        // Don't probe: opening these without Full Disk Access is what triggers the per-folder prompts.
+        return ["\(home)/Documents", "\(home)/Downloads", "\(home)/Desktop"]
     }
 }
 
@@ -678,6 +702,7 @@ enum DiskScanner {
         // 14. Standard media libraries
         jobs.append(ScanJob(label: "Media libraries") {
             var res = BucketResult()
+            guard hasFDA else { return res }
             for name in ["Movies", "Music", "Pictures"] {
                 if let n = walkTree("\(home)/\(name)", baseCategory: .media, smartClassify: false, ctx: ctx, res: &res) {
                     res.rootNodes.append(n)
@@ -1459,6 +1484,7 @@ enum DiskScanner {
     }
 
     private static func listChildren(_ path: String) -> [String]? {
+        if PermissionChecker.isPrivacyProtected(path) && !PermissionChecker.hasFullDiskAccess() { return nil }
         guard let dir = opendir(path) else { return nil }
         defer { closedir(dir) }
         var out: [String] = []
@@ -1543,6 +1569,7 @@ enum DiskScanner {
         ctx: ScanContext,
         res: inout BucketResult
     ) -> DirNode? {
+        if PermissionChecker.isPrivacyProtected(root) && !PermissionChecker.hasFullDiskAccess() { return nil }
         var rootSt = stat()
         if lstat(root, &rootSt) != 0 { return nil }
         if rootSt.st_dev != ctx.rootDev || (rootSt.st_mode & S_IFMT) != S_IFDIR {

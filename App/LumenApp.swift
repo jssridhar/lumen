@@ -182,8 +182,12 @@ final class AppState: ObservableObject {
             }
         }
 
-        restartTimers()
-        triggerDeepScan(force: true)
+        // First launch: nothing touches the disk until onboarding is done, so macOS shows one
+        // Full Disk Access request instead of a prompt per folder.
+        if hasCompletedOnboarding {
+            restartTimers()
+            triggerDeepScan(force: true)
+        }
         SystemMonitor.shared.start()
         AIUsageStore.shared.start()
         ScreenTimeTracker.shared.start()
@@ -200,8 +204,13 @@ final class AppState: ObservableObject {
     }
 
     func completeOnboarding() {
+        let first = !hasCompletedOnboarding
         hasCompletedOnboarding = true
         UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        if first && !isPreviewInstance && !isDemoMode {
+            restartTimers()
+            triggerDeepScan(force: true)
+        }
     }
 
     func enableDemoMode() {
