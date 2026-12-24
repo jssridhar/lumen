@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import CoreGraphics
+import IOKit.pwr_mgt
 import Charts
 
 /// Small app icons, rendered once at 32 px and kept by bundle path.
@@ -46,8 +47,10 @@ struct AppIconView: View {
     }
 }
 
-/// Time spent in each app, from the frontmost app sampled every 15 s. Idle time (no input for 2 minutes)
-/// and sleep aren't counted. Stores one dictionary of seconds per day, 30 days kept.
+/// Time spent in each app, from the frontmost app sampled every 15 s.
+/// Counted when there was input in the last 2 minutes, or when something is keeping the display awake
+/// (video, calls, presentations). Not counted while locked, asleep, on the screensaver, or for ignored apps.
+/// Stores seconds per app per day plus a 24-slot hourly total, 30 days kept.
 @MainActor
 final class ScreenTimeTracker: ObservableObject {
     static let shared = ScreenTimeTracker()
@@ -57,7 +60,23 @@ final class ScreenTimeTracker: ObservableObject {
     struct Store: Codable {
         var days: [String: [String: Double]] = [:]   // "2026-12-24" -> bundleID -> seconds
         var names: [String: String] = [:]             // bundleID -> display name
+        var hours: [String: [Double]] = [:]           // day -> 24 hourly totals
+        var ignored: [String] = []
+
+        init() {}
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            days = try c.decodeIfPresent([String: [String: Double]].self, forKey: .days) ?? [:]
+            names = try c.decodeIfPresent([String: String].self, forKey: .names) ?? [:]
+            hours = try c.decodeIfPresent([String: [Double]].self, forKey: .hours) ?? [:]
+            ignored = try c.decodeIfPresent([String].self, forKey: .ignored) ?? []
+        }
     }
+
+    /// Never counted: the lock screen, screensaver and Lumen itself.
+    private static let systemIgnored: Set<String> = [
+        "com.apple.loginwindow", "com.apple.ScreenSaver.Engine", "com.apple.screensaver", Bundle.main.bundleIdentifier ?? "",
+    ]
 
     struct Usage: Identifiable {
         var id: String { bundleID }
@@ -121,15 +140,21 @@ final class ScreenTimeTracker: ObservableObject {
         let elapsed = min(now.timeIntervalSince(lastTick), Self.tick * 2)
         lastTick = now
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        guard idle < Self.idleCutoff, elapsed > 0,
+        let active = idle < Self.idleCutoff || Self.displayHeldAwake()
+        guard active, elapsed > 0, !Self.screenLocked(),
               let app = NSWorkspace.shared.frontmostApplication,
-              let id = app.bundleIdentifier else {
+              let id = app.bundleIdentifier,
+              !Self.systemIgnored.contains(id), !store.ignored.contains(id) else {
             current = nil
             return
         }
         current = id
         let day = Self.dayKey(now)
         store.days[day, default: [:]][id, default: 0] += elapsed
+        var slots = store.hours[day] ?? Array(repeating: 0, count: 24)
+        if slots.count != 24 { slots = Array(repeating: 0, count: 24) }
+        slots[Calendar.current.component(.hour, from: now)] += elapsed
+        store.hours[day] = slots
         if store.names[id] == nil { store.names[id] = app.localizedName ?? id }
         unsaved += 1
         if unsaved >= 20 { save() }
@@ -140,15 +165,54 @@ final class ScreenTimeTracker: ObservableObject {
         unsaved = 0
         let cutoff = Self.dayKey(Date().addingTimeInterval(-30 * 86_400))
         store.days = store.days.filter { $0.key >= cutoff }
+        store.hours = store.hours.filter { $0.key >= cutoff }
         let url = Self.fileURL
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(store) { try? data.write(to: url, options: .atomic) }
     }
 
+    /// True while an app holds a "prevent display sleep" assertion, which is what video players,
+    /// browsers playing video, and call apps do. That's how passive watching still counts.
+    private static func displayHeldAwake() -> Bool {
+        var status: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess,
+              let dict = status?.takeRetainedValue() as? [String: Any] else { return false }
+        let n = (dict[kIOPMAssertPreventUserIdleDisplaySleep as String] as? Int) ?? 0
+            + ((dict["NoDisplaySleepAssertion"] as? Int) ?? 0)
+        return n > 0
+    }
+
+    private static func screenLocked() -> Bool {
+        guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (info["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
+
+    // MARK: Ignore list
+
+    func ignore(_ id: String) {
+        guard !store.ignored.contains(id) else { return }
+        store.ignored.append(id)
+        save()
+    }
+
+    func unignore(_ id: String) {
+        store.ignored.removeAll { $0 == id }
+        save()
+    }
+
+    func name(for id: String) -> String {
+        store.names[id] ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? id
+    }
+
+    func hourly(on date: Date) -> [Double] {
+        let h = store.hours[Self.dayKey(date)] ?? []
+        return h.count == 24 ? h : Array(repeating: 0, count: 24)
+    }
+
     // MARK: Queries
 
     func usage(on date: Date) -> [Usage] {
-        let day = store.days[Self.dayKey(date)] ?? [:]
+        let day = (store.days[Self.dayKey(date)] ?? [:]).filter { !store.ignored.contains($0.key) }
         return day.map { Usage(bundleID: $0.key, name: store.names[$0.key] ?? $0.key, seconds: $0.value) }
             .sorted { $0.seconds > $1.seconds }
     }
@@ -156,13 +220,17 @@ final class ScreenTimeTracker: ObservableObject {
     func usage(lastDays n: Int) -> [Usage] {
         var sum: [String: Double] = [:]
         for i in 0..<n {
-            for (id, s) in store.days[Self.dayKey(Date().addingTimeInterval(-Double(i) * 86_400))] ?? [:] { sum[id, default: 0] += s }
+            for (id, s) in store.days[Self.dayKey(Date().addingTimeInterval(-Double(i) * 86_400))] ?? [:] where !store.ignored.contains(id) {
+                sum[id, default: 0] += s
+            }
         }
         return sum.map { Usage(bundleID: $0.key, name: store.names[$0.key] ?? $0.key, seconds: $0.value) }
             .sorted { $0.seconds > $1.seconds }
     }
 
-    func total(on date: Date) -> Double { (store.days[Self.dayKey(date)] ?? [:]).values.reduce(0, +) }
+    func total(on date: Date) -> Double {
+        (store.days[Self.dayKey(date)] ?? [:]).filter { !store.ignored.contains($0.key) }.values.reduce(0, +)
+    }
 
     /// Screenshot renderer only.
     func injectPreview(_ s: Store) {
@@ -231,13 +299,43 @@ struct ScreenTimePage: View {
                 .dpCard()
             }
 
+            hourlyCard
+
             appList(title: "Today", items: Array(today.prefix(12)), total: max(1, today.first?.seconds ?? 1))
             appList(title: "Last 7 days", items: Array(week.prefix(12)), total: max(1, week.first?.seconds ?? 1))
 
-            Text("Counts the app in front, sampled every 15 seconds. Time with no keyboard or mouse input for 2 minutes isn't counted. Stored on this Mac for 30 days.")
+            Text("Counts the app in front every 15 seconds. Watching video or being on a call counts even without typing; idle time, the lock screen and sleep don't. Right-click an app to ignore it. Kept on this Mac for 30 days.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var hourlyCard: some View {
+        let slots = tracker.hourly(on: Date())
+        let points = slots.enumerated().map { (hour: $0.offset, minutes: $0.element / 60) }
+        return VStack(alignment: .leading, spacing: 8) {
+            DPSectionHeader("Today by hour")
+            Chart(points, id: \.hour) { p in
+                BarMark(x: .value("Hour", p.hour), y: .value("Minutes", p.minutes), width: .fixed(16))
+                    .foregroundStyle(Color.accentColor.opacity(p.hour == Calendar.current.component(.hour, from: Date()) ? 1 : 0.55))
+                    .cornerRadius(2)
+            }
+            .chartXScale(domain: -0.5...23.5)
+            .chartYScale(domain: 0...60)
+            .chartXAxis {
+                AxisMarks(values: [0, 6, 12, 18, 23]) { v in
+                    AxisValueLabel { if let h = v.as(Int.self) { Text(h == 0 ? "12 AM" : h == 12 ? "12 PM" : h < 12 ? "\(h) AM" : "\(h - 12) PM") } }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: [0, 30, 60]) { v in
+                    AxisGridLine().foregroundStyle(DPColors.divider(scheme))
+                    AxisValueLabel { if let m = v.as(Int.self) { Text("\(m)m") } }
+                }
+            }
+            .frame(height: 110)
+            .dpCard()
         }
     }
 
@@ -292,6 +390,10 @@ struct ScreenTimePage: View {
                     }
                     .font(.system(size: 12.5))
                     .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button("Ignore \(u.name) in Screen Time") { tracker.ignore(u.bundleID) }
+                    }
                     if idx < items.count - 1 { Divider().padding(.leading, 30) }
                 }
                 if items.isEmpty {

@@ -140,6 +140,10 @@ enum DemoAI {
                 store.names[id] = name
             }
         }
+        let shape: [Double] = [0,0,0,0,0,0,0,0.1,0.5,0.85,0.9,0.75,0.4,0.7,0.95,0.9,0.8,0.6,0.3,0.45,0.55,0.35,0.1,0]
+        store.hours[ScreenTimeTracker.dayKey(Date())] = shape.map { $0 * 3600 }
+        store.ignored = ["com.apple.Music"]
+        store.names["com.apple.Music"] = "Music"
         ScreenTimeTracker.shared.injectPreview(store)
     }
 }

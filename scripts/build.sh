@@ -61,6 +61,7 @@ xcrun --sdk macosx swiftc \
     -framework Charts \
     -framework WidgetKit \
     -framework ServiceManagement \
+    -framework IOKit \
     -lsqlite3 \
     -o "$BUILD_DIR/Lumen" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \

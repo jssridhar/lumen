@@ -277,11 +277,18 @@ struct AIPopoverSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("AI Usage")
                     .font(.system(size: 12, weight: .semibold))
-                Spacer()
                 if ai.isScanning { ProgressView().controlSize(.mini) }
+                Spacer()
+                Group {
+                    Text("Speed").frame(width: 62, alignment: .trailing)
+                    Text("Tokens").frame(width: 44, alignment: .trailing)
+                    Text("Today").frame(width: 54, alignment: .trailing)
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
             }
 
             if let s = ai.summary {
@@ -305,23 +312,25 @@ struct AIPopoverSection: View {
         }
     }
 
+    /// Same three columns for every tool: speed, tokens, cost. A plan limit, when the tool reports one, sits next to the name.
     private func row(_ p: AIProviderSummary) -> some View {
         HStack(spacing: 8) {
             ToolDot(provider: p.provider, size: 7)
             Text(p.provider.title)
                 .font(.system(size: 12.5))
-            Spacer(minLength: 6)
             if let w = p.limits?.primary {
-                Text("\(TokFmt.windowName(w.windowMinutes)) \(TokFmt.percent(w.usedPercent))")
-                    .font(.system(size: 11))
+                Text("\(TokFmt.windowName(w.windowMinutes)) \(TokFmt.percent(w.usedPercent)) used")
+                    .font(.system(size: 10))
                     .foregroundStyle(limitTint(w.usedPercent))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(limitTint(w.usedPercent).opacity(0.14)))
             }
-            if let r = p.last24h.tokensPerSecond {
-                Text(String(format: "%.0f tok/s", r))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 62, alignment: .trailing)
-            }
+            Spacer(minLength: 6)
+            Text(p.last24h.tokensPerSecond.map { String(format: "%.0f tok/s", $0) } ?? "–")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 62, alignment: .trailing)
             Text(p.today.credits > 0 && p.today.total == 0 ? String(format: "%.0f cr", p.today.credits) : TokFmt.compact(p.today.total))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
