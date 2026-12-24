@@ -168,6 +168,8 @@ struct DashboardView: View {
                         hogsSection
                     case .reclaim:
                         reclaimSection
+                    case .ai:
+                        AISystemDashboardSection()
                     case .settings:
                         settingsSection
                     }

@@ -61,12 +61,17 @@ xcrun --sdk macosx swiftc \
     -framework Charts \
     -framework WidgetKit \
     -framework ServiceManagement \
+    -lsqlite3 \
     -o "$BUILD_DIR/DiskPulse" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
     "$PROJECT_DIR/Shared/SharedStore.swift" \
     "$PROJECT_DIR/Shared/DesignSystem.swift" \
     "$PROJECT_DIR/App/DemoData.swift" \
     "$PROJECT_DIR/App/DiskScanner.swift" \
+    "$PROJECT_DIR/App/AIUsageScanner.swift" \
+    "$PROJECT_DIR/App/AIPricing.swift" \
+    "$PROJECT_DIR/App/SystemMonitor.swift" \
+    "$PROJECT_DIR/App/AIUsageView.swift" \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
     "$PROJECT_DIR/App/DashboardView.swift" \
@@ -105,6 +110,7 @@ mkdir -p "$STAGED_APP/$WIDGET_REL/Contents/MacOS" "$STAGED_APP/$WIDGET_REL/Conte
 
 cp "$BUILD_DIR/DiskPulse" "$STAGED_APP/Contents/MacOS/DiskPulse"
 cp "$BUILD_DIR/AppIcon.icns" "$STAGED_APP/Contents/Resources/AppIcon.icns"
+cp "$PROJECT_DIR/Resources/model-prices.json" "$STAGED_APP/Contents/Resources/model-prices.json"
 render_template "$PROJECT_DIR/Resources/App-Info.plist" "$STAGED_APP/Contents/Info.plist"
 render_template "$PROJECT_DIR/Resources/App.entitlements" "$BUILD_DIR/App.entitlements"
 

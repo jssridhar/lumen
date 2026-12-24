@@ -7,6 +7,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case hogs = "Space Hogs"
     case reclaim = "Quick Wins"
+    case ai = "AI & System"
     case settings = "Widget & Settings"
 
     var id: String { rawValue }
@@ -15,6 +16,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         case .overview: return "gauge.with.dots.needle.67percent"
         case .hogs:     return "chart.bar.fill"
         case .reclaim:  return "sparkles"
+        case .ai:       return "cpu"
         case .settings: return "widget.small"
         }
     }

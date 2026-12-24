@@ -7,6 +7,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case hogs = "Space Hogs"
     case reclaim = "Quick Wins"
+    case ai = "AI & System"
     case settings = "Widget & Settings"
 
     var id: String { rawValue }
@@ -16,6 +17,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         case .overview: return "gauge.with.dots.needle.67percent"
         case .hogs:     return "chart.bar.fill"
         case .reclaim:  return "sparkles"
+        case .ai:       return "cpu"
         case .settings: return "widget.small"
         }
     }
@@ -178,6 +180,8 @@ final class AppState: ObservableObject {
 
         restartTimers()
         triggerDeepScan(force: true)
+        SystemMonitor.shared.start()
+        AIUsageStore.shared.start()
     }
 
     deinit {
@@ -559,6 +563,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async {
                     self.appState?.triggerDeepScan(force: true)
                 }
+            case "ai":
+                DispatchQueue.main.async {
+                    self.appState?.selectedTab = .ai
+                    NSApp.setActivationPolicy(.regular)
+                    self.openDashboardHandler?()
+                    NSApp.activate(ignoringOtherApps: true)
+                }
             case "reclaim":
                 DispatchQueue.main.async {
                     self.appState?.selectedTab = .reclaim
@@ -577,6 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct DiskPulseApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var state = AppState()
+    @ObservedObject private var ai = AIUsageStore.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
@@ -599,8 +611,13 @@ struct DiskPulseApp: App {
                 Image(systemName: menuBarSymbol)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(state.snapshot.pressureColor, .primary)
-                Text(ByteFmt.format(state.snapshot.freeBytes))
-                    .monospacedDigit()
+                if let today = ai.summary?.allToday {
+                    Text("\(AICostFmt.usd(today.cost)) · \(ByteFmt.format(state.snapshot.freeBytes))")
+                        .monospacedDigit()
+                } else {
+                    Text(ByteFmt.format(state.snapshot.freeBytes))
+                        .monospacedDigit()
+                }
             }
             .onAppear {
                 bindHandlers()

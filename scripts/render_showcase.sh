@@ -16,11 +16,16 @@ xcrun --sdk macosx swiftc \
     -framework SwiftUI \
     -framework AppKit \
     -framework Charts \
+    -lsqlite3 \
     -o "$OUT_DIR/render_app_showcase" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
     "$PROJECT_DIR/Shared/SharedStore.swift" \
     "$PROJECT_DIR/Shared/DesignSystem.swift" \
     "$PROJECT_DIR/App/DemoData.swift" \
+    "$PROJECT_DIR/App/AIUsageScanner.swift" \
+    "$PROJECT_DIR/App/AIPricing.swift" \
+    "$PROJECT_DIR/App/SystemMonitor.swift" \
+    "$PROJECT_DIR/App/AIUsageView.swift" \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
     "$PROJECT_DIR/App/DashboardView.swift" \
