@@ -9,6 +9,13 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable, Sendable {
     case antigravity
     case kiro
     case opencode
+    case devin
+    case grok
+    case copilot
+    case gemini
+    case qwen
+    case cline
+    case commandCode
 
     var id: String { rawValue }
 
@@ -19,6 +26,13 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "Antigravity"
         case .kiro:        return "Kiro"
         case .opencode:    return "OpenCode"
+        case .devin:       return "Devin"
+        case .grok:        return "Grok"
+        case .copilot:     return "Copilot CLI"
+        case .gemini:      return "Gemini CLI"
+        case .qwen:        return "Qwen Code"
+        case .cline:       return "Cline"
+        case .commandCode: return "Command Code"
         }
     }
 
@@ -29,6 +43,13 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "Antigravity agent"
         case .kiro:        return "Kiro CLI (credits)"
         case .opencode:    return "OpenCode"
+        case .devin:       return "Devin CLI & Desktop"
+        case .grok:        return "Grok Build CLI"
+        case .copilot:     return "GitHub Copilot CLI"
+        case .gemini:      return "Gemini CLI"
+        case .qwen:        return "Qwen Code"
+        case .cline:       return "Cline, Roo Code & Kilo Code"
+        case .commandCode: return "Command Code"
         }
     }
 
@@ -39,6 +60,13 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "atom"
         case .kiro:        return "wand.and.stars"
         case .opencode:    return "terminal"
+        case .devin:       return "wind"
+        case .grok:        return "bolt.horizontal"
+        case .copilot:     return "airplane"
+        case .gemini:      return "diamond"
+        case .qwen:        return "circle.hexagongrid"
+        case .cline:       return "puzzlepiece.extension"
+        case .commandCode: return "command"
         }
     }
 
@@ -49,6 +77,13 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return .violet
         case .kiro:        return .teal
         case .opencode:    return .pink
+        case .devin:       return .teal
+        case .grok:        return .neutral
+        case .copilot:     return .info
+        case .gemini:      return .info
+        case .qwen:        return .violet
+        case .cline:       return .positive
+        case .commandCode: return .warning
         }
     }
 }
@@ -124,7 +159,7 @@ struct AIFileRecord: Sendable {
 }
 
 struct AIUsageCache {
-    static let currentVersion = 6
+    static let currentVersion = 7
     var version: Int = AIUsageCache.currentVersion
     var files: [String: AIFileRecord] = [:]
     /// Antigravity stores a numeric model enum per call; display names come from gen_metadata.
@@ -256,9 +291,9 @@ struct AIUsageSummary: Sendable {
 /// Reads local logs written by Claude Code, Codex and Antigravity. Read-only, no network.
 enum AIUsageScanner {
     static let windowDays = 30
-    private static let maxGenSeconds: Double = 900
+    static let maxGenSeconds: Double = 900
 
-    private struct Candidate {
+    struct Candidate {
         let path: String
         let provider: AIProvider
         let source: String
@@ -297,6 +332,7 @@ enum AIUsageScanner {
             case .antigravity: parsed = parseAntigravity(path: c.path, modelNames: &cache.antigravityModelNames, modelIDs: &cache.antigravityModelIDs)
             case .kiro:        parsed = parseKiro(path: c.path)
             case .opencode:    parsed = parseOpenCode(path: c.path, cutoff: cutoff)
+            default:           parsed = parseMoreTools(c, cutoff: cutoff)
             }
             var rec = parsed ?? AIFileRecord(provider: c.provider, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
             rec.size = c.size
@@ -322,7 +358,7 @@ enum AIUsageScanner {
 
     // MARK: Discovery
 
-    private static func discover(cutoff: Double) -> [Candidate] {
+    static func discover(cutoff: Double) -> [Candidate] {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser.path
         var out: [Candidate] = []
@@ -374,6 +410,8 @@ enum AIUsageScanner {
             }
             if mtime >= cutoff { out.append(Candidate(path: ocDB, provider: .opencode, source: "OpenCode", size: size, mtime: mtime)) }
         }
+
+        out += discoverMoreTools(cutoff: cutoff)
 
         // Antigravity: one SQLite DB per conversation. Writes land in the -wal file first.
         for dir in ["\(home)/.gemini/antigravity/conversations", "\(home)/.gemini/antigravity-ide/conversations"] {
@@ -725,7 +763,7 @@ enum AIUsageScanner {
 
     // MARK: OpenCode
 
-    private static func parseOpenCode(path: String, cutoff: Double) -> AIFileRecord? {
+    static func parseOpenCode(path: String, cutoff: Double, provider: AIProvider = .opencode) -> AIFileRecord? {
         var db: OpaquePointer?
         guard sqlite3_open_v2("file:\(path)?mode=ro", &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
@@ -740,7 +778,7 @@ enum AIUsageScanner {
         }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int64(stmt, 1, Int64(cutoff * 1000))
-        var rec = AIFileRecord(provider: .opencode, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
+        var rec = AIFileRecord(provider: provider, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
         var modelIdx: [String: Int] = [:]
         var projectIdx: [String: Int] = [:]
         while sqlite3_step(stmt) == SQLITE_ROW {
@@ -1013,7 +1051,7 @@ enum AIUsageScanner {
     /// Calls body for each complete line from `offset`. Returns the byte offset after the last newline seen,
     /// so a partially written final line is picked up on the next pass.
     @discardableResult
-    private static func forEachLine(_ data: Data, from offset: Int, _ body: (UnsafeRawBufferPointer) -> Void) -> Int {
+    static func forEachLine(_ data: Data, from offset: Int, _ body: (UnsafeRawBufferPointer) -> Void) -> Int {
         data.withUnsafeBytes { raw -> Int in
             guard let base = raw.baseAddress, offset < raw.count else { return max(offset, 0) }
             var start = offset
@@ -1033,9 +1071,9 @@ enum AIUsageScanner {
         }
     }
 
-    private static func int64(_ any: Any?) -> Int64 { (any as? NSNumber)?.int64Value ?? 0 }
+    static func int64(_ any: Any?) -> Int64 { (any as? NSNumber)?.int64Value ?? 0 }
 
-    private static func projectName(_ cwd: String) -> String {
+    static func projectName(_ cwd: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         if cwd == home { return "~" }
         return (cwd as NSString).lastPathComponent

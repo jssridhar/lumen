@@ -23,6 +23,7 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/Shared/DesignSystem.swift" \
     "$PROJECT_DIR/App/DemoData.swift" \
     "$PROJECT_DIR/App/AIUsageScanner.swift" \
+    "$PROJECT_DIR/App/AIToolReaders.swift" \
     "$PROJECT_DIR/App/AIPricing.swift" \
     "$PROJECT_DIR/App/SystemMonitor.swift" \
     "$PROJECT_DIR/App/AIUsageView.swift" \

@@ -6,7 +6,7 @@
 
 **See what your AI tools and your Mac are doing, from the menu bar.**
 
-Tokens, estimated spend and speed for Claude Code, Codex, Antigravity, Kiro and OpenCode, next to live CPU, memory, network, screen time and disk. Native Swift, about 40 MB of memory, everything read locally.
+Tokens, estimated spend and speed for Claude Code, Codex, Antigravity, Devin, Grok, Copilot CLI, Gemini CLI, Cline and more, next to live CPU, memory, network, screen time and disk. Native Swift, about 40 MB of memory, everything read locally.
 
 **[uselumen.app](https://uselumen.app)** · [Privacy](PRIVACY.md)
 
@@ -67,6 +67,13 @@ The first AI index of 30 days of logs takes about a minute. After that Lumen ref
 | Antigravity | `~/.gemini/antigravity/conversations/*.db` | |
 | Kiro CLI | `~/.kiro/sessions/cli` | Kiro reports credits, not tokens |
 | OpenCode | `~/.local/share/opencode/opencode.db` | |
+| Devin CLI & Desktop | `~/.local/share/devin/cli/sessions.db` | Includes measured speed per call |
+| Grok Build CLI | `~/.grok/sessions/*/*/updates.jsonl` | Exact cost from Grok |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` | |
+| Gemini CLI | `~/.gemini/tmp/*/chats/` | |
+| Qwen Code | `~/.qwen/projects/*/chats/` | |
+| Cline, Roo Code, Kilo Code | `globalStorage/<extension>/tasks/*/ui_messages.json` in VS Code, Cursor, Windsurf and others; `~/.local/share/kilo/kilo.db` | Cost reported by the extension |
+| Command Code | `~/.commandcode/projects/*/*.jsonl` | Cost reported by the tool |
 
 ChatGPT, claude.ai, Claude Desktop chat, Cursor, Devin and other cloud-run agents don't keep token counts on your Mac, so Lumen can't count them.
 

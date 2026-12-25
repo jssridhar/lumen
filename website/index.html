@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lumen · AI usage and Mac health in your menu bar</title>
-  <meta name="description" content="Lumen is a native macOS menu bar app that shows your AI token spend, model speed, CPU, memory and disk in one place. Everything is read locally. No account, no telemetry.">
+  <meta name="description" content="Lumen is a native macOS menu bar app that shows your AI token spend, model speed, CPU, memory, disk and screen time. Everything is read on your Mac. No account, no telemetry.">
   <link rel="canonical" href="https://uselumen.app/">
-  <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
 
@@ -16,68 +16,92 @@
   <meta property="og:site_name" content="Lumen">
   <meta property="og:url" content="https://uselumen.app/">
   <meta property="og:title" content="Lumen · AI usage and Mac health in your menu bar">
-  <meta property="og:description" content="See AI spend, speed and your Mac's CPU, memory and disk from the menu bar. Read locally, never uploaded.">
+  <meta property="og:description" content="See AI spend, model speed and your Mac's CPU, memory and disk from the menu bar. Read on your Mac, never uploaded.">
   <meta property="og:image" content="https://uselumen.app/assets/app-icon.png">
   <meta property="og:image:width" content="1024">
   <meta property="og:image:height" content="1024">
   <meta property="og:image:alt" content="The Lumen app icon">
   <meta name="twitter:card" content="summary">
 
+  <link rel="preload" as="image" href="assets/shots/ai-usage-light.webp" type="image/webp" media="(prefers-color-scheme: light)">
+  <link rel="preload" as="image" href="assets/shots/ai-usage-dark.webp" type="image/webp" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="styles.css">
-  <script src="main.js" defer></script>
+  <script src="main.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="site-header" id="top">
+  <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#top" aria-label="Lumen home">
-        <img src="assets/logo.svg" alt="" width="30" height="30">
+        <img src="assets/logo.svg" alt="" width="28" height="28">
         <span>Lumen</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
-        <a href="#features">Features</a>
+        <a href="#ai">AI usage</a>
+        <a href="#mac">Your Mac</a>
         <a href="#privacy">Privacy</a>
         <a href="#faq">FAQ</a>
       </nav>
-      <a class="btn btn--small" href="/download/Lumen.dmg" download>Download</a>
+      <a class="btn btn--small" href="#install">Get Lumen</a>
     </div>
   </header>
 
   <main id="main">
     <!-- Hero -->
-    <section class="hero" aria-labelledby="hero-title">
+    <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">See what your Mac and your AI tools are doing.</h1>
-        <p class="hero-sub">AI spend, model speed, CPU, memory and disk, one click away in the menu bar. All of it read on your Mac.</p>
-        <div class="cta">
-          <a class="btn" href="/download/Lumen.dmg" download>Download for Mac</a>
-          <p class="cta-meta">Free · macOS 14+ · Apple silicon</p>
-          <p class="cta-note">Preview build, not yet notarized. <a href="#install">How to open it the first time</a></p>
+        <img class="hero-icon" src="assets/logo.svg" alt="" width="64" height="64">
+        <h1 id="hero-title">Your AI tools and your Mac, at a glance.</h1>
+        <p class="hero-sub">Token spend, model speed, CPU, memory and disk, one click away in the menu bar.</p>
+        <div class="hero-cta">
+          <div class="cmd" data-copy-root>
+            <code class="cmd-text">curl -fsSL https://uselumen.app/install.sh | bash</code>
+            <button class="cmd-copy" type="button" data-copy="curl -fsSL https://uselumen.app/install.sh | bash" aria-label="Copy install command">Copy</button>
+          </div>
+          <p class="hero-meta">Paste it in Terminal. Or <a href="/download/Lumen.dmg" download>download the .dmg</a>. Free for macOS 14+ on Apple silicon.</p>
         </div>
       </div>
 
-      <div class="hero-stage">
-        <figure class="shot hero-shot hero-shot--window">
+      <div class="desk desk--hero" data-desk>
+        <div class="menubar">
+          <div class="mb-left" aria-hidden="true">
+            <span class="mb-app">Finder</span><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span>
+          </div>
+          <div class="mb-right">
+            <div class="mb-item" data-panel-root>
+              <button class="mb-lumen" type="button" aria-expanded="true" aria-controls="hero-panel" aria-label="Show or hide the Lumen panel" data-panel-toggle>
+                <svg class="mb-glyph" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.6a8.6 8.6 0 0 1 6 0"/><path d="M18.7 6.2a8.6 8.6 0 0 1 2.6 5.3"/><path d="M20.6 15.6a8.6 8.6 0 0 1-4 4.6"/><path d="M7.4 20.2a8.6 8.6 0 0 1-4-4.6"/><path d="M2.7 11.5a8.6 8.6 0 0 1 2.6-5.3"/><path d="M7 12h2.4l1.3-3 2.3 6 1.3-3H17"/></svg>
+                <span class="mb-label"><span data-count-to="21.69" data-prefix="$" data-decimals="2">$21.69</span> · 68.4 GB</span>
+              </button>
+              <div class="desk-panel desk-panel--hero" id="hero-panel" data-parallax="0.06">
+                <div class="panel-inner">
+                  <picture>
+                    <source srcset="assets/shots/menu-bar-dark.webp" media="(prefers-color-scheme: dark)">
+                    <img class="shot shot--panel" src="assets/shots/menu-bar-light.webp" width="720" height="1212" fetchpriority="high"
+                         alt="The Lumen menu bar panel: AI spend today, CPU, memory, disk, network speed, spend per AI tool and a storage summary.">
+                  </picture>
+                </div>
+              </div>
+            </div>
+            <svg class="mb-wifi" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0"/><path d="M5.8 12.5a9.2 9.2 0 0 1 12.4 0"/><path d="M9.1 16a4.4 4.4 0 0 1 5.8 0"/><circle cx="12" cy="19.3" r="0.6" fill="currentColor"/></svg>
+            <span class="mb-clock" data-clock aria-hidden="true">Thu 24 Dec 9:41</span>
+          </div>
+        </div>
+
+        <div class="desk-window" data-parallax="-0.05">
           <picture>
-            <source srcset="assets/screens/ai-window-light.webp" media="(prefers-color-scheme: light)">
-            <img src="assets/screens/ai-window-dark.webp" width="1800" height="1224" fetchpriority="high"
-                 alt="Lumen's AI Usage window showing estimated spend for today, 7 days and 30 days, per-tool cards for Claude, Codex and Antigravity, and spend and speed charts.">
+            <source srcset="assets/shots/ai-usage-dark.webp" media="(prefers-color-scheme: dark)">
+            <img class="shot" src="assets/shots/ai-usage-light.webp" width="2000" height="1290" fetchpriority="high"
+                 alt="Lumen's AI Usage window: estimated spend of $21.69 today, $160 for 7 days and $578 for 30 days, with cards for Claude, Codex, Antigravity and Kiro showing tokens, calls and speed.">
           </picture>
-        </figure>
-        <figure class="shot hero-shot hero-shot--popover">
-          <picture>
-            <source srcset="assets/screens/popover-light.webp" media="(prefers-color-scheme: light)">
-            <img src="assets/screens/popover-dark.webp" width="1000" height="1304" fetchpriority="high"
-                 alt="Lumen's menu bar panel open below the menu bar, showing AI spend today, CPU, memory, disk, network speed and a storage summary.">
-          </picture>
-        </figure>
+        </div>
       </div>
     </section>
 
-    <!-- Supported tools -->
+    <!-- Tools -->
     <section class="tools" aria-labelledby="tools-title">
-      <h2 id="tools-title" class="tools-title">Reads usage from</h2>
+      <h2 id="tools-title" class="tools-title">Reads usage from the tools you already use</h2>
       <ul class="tools-list">
         <li>Claude Code</li>
         <li>Claude Cowork</li>
@@ -85,272 +109,336 @@
         <li>Antigravity</li>
         <li>Kiro CLI</li>
         <li>OpenCode</li>
+        <li>Devin</li>
+        <li>Grok CLI</li>
+        <li>Copilot CLI</li>
+        <li>Gemini CLI</li>
+        <li>Qwen Code</li>
+        <li>Cline</li>
+        <li>Roo Code</li>
+        <li>Kilo Code</li>
+        <li>Command Code</li>
       </ul>
     </section>
 
-    <!-- AI usage & cost -->
-    <section class="feature feature--tall" id="features" aria-labelledby="ai-title">
-      <div class="feature-text">
+    <!-- AI usage -->
+    <section class="section section--center" id="ai" aria-labelledby="ai-title">
+      <div class="section-head reveal">
         <h2 id="ai-title">Every AI tool's spend in one window.</h2>
         <p>Lumen reads the logs your AI tools already keep on your Mac. It totals tokens, estimated spend and speed for today, the last 7 days and the last 30 days.</p>
-        <ul class="checks">
-          <li>A card per tool with output, input and cached tokens, calls and sessions</li>
-          <li>A per-model table and a per-project breakdown</li>
-          <li>A daily spend chart and an hourly output-speed chart</li>
-          <li>Codex 5-hour and weekly limit bars with reset times</li>
-        </ul>
-        <h3>An honest estimate of cost</h3>
-        <p>Spend is what the same tokens would cost pay-as-you-go at public API list prices, from a bundled LiteLLM price table. Subscriptions cost less. Anthropic's 1-hour cache-write pricing is included. Models without a public price are marked as such, never guessed. One click on Update Prices fetches the latest table.</p>
       </div>
-      <figure class="shot feature-shot">
-        <picture>
-          <source srcset="assets/screens/ai-usage-light.webp" media="(prefers-color-scheme: light)">
-          <img src="assets/screens/ai-usage-dark.webp" width="1400" height="2368" loading="lazy"
-               alt="The full AI Usage page: estimated spend totals, tool cards with token counts and speeds, Codex limit bars, spend per day and output speed charts, a models table with calls, tokens, speed and cost, and a projects list.">
-        </picture>
-      </figure>
+      <div class="desk desk--wide reveal">
+        <div class="desk-window desk-window--full" data-parallax="-0.04">
+          <picture>
+            <source srcset="assets/shots/ai-usage-dark.webp" media="(prefers-color-scheme: dark)">
+            <img class="shot" src="assets/shots/ai-usage-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                 alt="The AI Usage window with spend totals for today, 7 days and 30 days, and a card per tool with output, input and cached tokens, calls, sessions and speed. The Codex card shows 5-hour and weekly limit bars with reset times.">
+          </picture>
+        </div>
+      </div>
+      <div class="cols cols--3">
+        <div class="col reveal">
+          <h3>Per tool, model and project</h3>
+          <p>Claude Code from the CLI, the Desktop app's Code tab and Cowork. Codex, Antigravity, Kiro CLI in credits, OpenCode, Devin, Grok, Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code and Command Code.</p>
+        </div>
+        <div class="col reveal">
+          <h3>Charts for spend and speed</h3>
+          <p>A daily spend chart shows where the money went. An hourly speed chart shows when models were slow.</p>
+        </div>
+        <div class="col reveal">
+          <h3>Codex limits in view</h3>
+          <p>See how much of your Codex 5-hour and weekly limits you have used, and when each one resets.</p>
+        </div>
+      </div>
     </section>
 
-    <!-- Speed -->
-    <section class="feature feature--flip" aria-labelledby="speed-title">
-      <div class="feature-text">
-        <h2 id="speed-title">See how fast each model really is.</h2>
-        <p>Speed is output tokens divided by the time from request to the last streamed token. That includes the wait for the first token, so it matches what you feel.</p>
-        <dl class="defs">
-          <div><dt>Last call</dt><dd>The most recent request, per tool</dd></div>
-          <div><dt>24-hour average</dt><dd>Smooths out one slow or fast reply</dd></div>
-          <div><dt>7-day average</dt><dd>Shows whether a model got slower this week</dd></div>
-          <div><dt>Per model</dt><dd>Tokens per second for every model you used</dd></div>
-        </dl>
+    <!-- Speed + cost -->
+    <section class="section section--tint" aria-labelledby="speed-title">
+      <div class="split">
+        <div class="split-text reveal">
+          <h2 id="speed-title">See how fast each model really is.</h2>
+          <p>Speed is output tokens divided by the time from request to the last streamed token. The wait for the first token counts, so the number matches what you feel.</p>
+          <dl class="defs">
+            <div><dt>Last call</dt><dd>The most recent request</dd></div>
+            <div><dt>24-hour average</dt><dd>Smooths out one odd reply</dd></div>
+            <div><dt>7-day average</dt><dd>Shows if a model slowed down</dd></div>
+            <div><dt>Per model</dt><dd>Tokens per second for each one</dd></div>
+          </dl>
+        </div>
+        <figure class="speed reveal" data-speed>
+          <div class="speed-track" aria-hidden="true">
+            <span class="speed-wait"></span>
+            <span class="speed-stream"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
+          <div class="speed-marks" aria-hidden="true">
+            <span>Request</span><span>First token</span><span>Last token</span>
+          </div>
+          <div class="speed-bracket" aria-hidden="true"><span>Time counted</span></div>
+          <figcaption class="speed-formula">
+            <span class="frac"><span>Output tokens</span><span>Request to last token</span></span>
+            <span class="eq">= tokens per second</span>
+          </figcaption>
+        </figure>
       </div>
-      <figure class="shot feature-shot shot--crop-speed">
-        <picture>
-          <source srcset="assets/screens/ai-usage-light.webp" media="(prefers-color-scheme: light)">
-          <img src="assets/screens/ai-usage-dark.webp" width="1400" height="2368" loading="lazy"
-               alt="Spend per day and output speed over the last 24 hours, charted per tool.">
-        </picture>
-      </figure>
+
+      <div class="split split--flip split--cost">
+        <div class="split-text reveal">
+          <h2 id="cost-title">Cost, estimated honestly.</h2>
+          <p>Spend is what the same tokens would cost pay-as-you-go at public API list prices. Your subscriptions cost less. Models without a public price are marked as unpriced, never guessed.</p>
+          <p>Prices come from <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">LiteLLM's public price table</a>. Click Update Prices any time to download the latest one.</p>
+        </div>
+        <div class="desk desk--crop reveal">
+          <div class="crop crop--spend">
+            <picture>
+              <source srcset="assets/shots/ai-usage-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="assets/shots/ai-usage-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                   alt="The Estimated spend card: totals for today, 7 days and 30 days, a note that these are API list prices and subscriptions cost less, and an Update Prices button.">
+            </picture>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Menu bar -->
-    <section class="feature" aria-labelledby="menubar-title">
-      <div class="feature-text">
-        <h2 id="menubar-title">Everything at a glance, one click away.</h2>
-        <p>The menu bar label shows today's AI spend and your free disk space. Click it to see today's spend, CPU, memory, disk, network and each AI tool on one panel.</p>
-        <p>A desktop widget keeps disk status on screen too.</p>
+    <section class="section" aria-labelledby="menubar-title">
+      <div class="split">
+        <div class="split-text reveal">
+          <h2 id="menubar-title">Everything at a glance, one click away.</h2>
+          <p>The menu bar label shows today's AI spend and your free disk space. Click it for spend, CPU, memory, disk, network and each AI tool on one panel.</p>
+        </div>
+        <div class="desk desk--panel reveal">
+          <div class="menubar menubar--short" aria-hidden="true">
+            <div class="mb-right">
+              <span class="mb-lumen is-open">
+                <svg class="mb-glyph" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.6a8.6 8.6 0 0 1 6 0"/><path d="M18.7 6.2a8.6 8.6 0 0 1 2.6 5.3"/><path d="M20.6 15.6a8.6 8.6 0 0 1-4 4.6"/><path d="M7.4 20.2a8.6 8.6 0 0 1-4-4.6"/><path d="M2.7 11.5a8.6 8.6 0 0 1 2.6-5.3"/><path d="M7 12h2.4l1.3-3 2.3 6 1.3-3H17"/></svg>
+                <span class="mb-label">$21.69 · 68.4 GB</span>
+              </span>
+              <span class="mb-clock" data-clock>Thu 24 Dec 9:41</span>
+            </div>
+          </div>
+          <div class="desk-panel desk-panel--solo" data-parallax="0.04">
+            <picture>
+              <source srcset="assets/shots/menu-bar-dark.webp" media="(prefers-color-scheme: dark)">
+              <img class="shot shot--panel" src="assets/shots/menu-bar-light.webp" width="720" height="1212" loading="lazy" decoding="async"
+                   alt="The Lumen menu bar panel with tiles for AI spend today, CPU, memory and disk, network speed, a list of AI tools with speed, tokens and spend, and a storage bar.">
+            </picture>
+          </div>
+        </div>
       </div>
-      <figure class="shot feature-shot shot--narrow">
-        <picture>
-          <source srcset="assets/screens/popover-light.webp" media="(prefers-color-scheme: light)">
-          <img src="assets/screens/popover-dark.webp" width="1000" height="1304" loading="lazy"
-               alt="The Lumen menu bar panel with tiles for AI spend today, CPU, memory and disk, network speed, AI usage and a storage bar.">
-        </picture>
-      </figure>
     </section>
 
     <!-- System -->
-    <section class="feature feature--flip" aria-labelledby="system-title">
-      <div class="feature-text">
+    <section class="section section--bleed" id="mac" aria-labelledby="system-title">
+      <div class="section-head section-head--left reveal">
         <h2 id="system-title">Your Mac's vitals, live.</h2>
-        <p>CPU, memory, swap and uptime update as you watch. Memory is split into app, wired and compressed, next to memory pressure.</p>
-        <p>Network shows download and upload speed with the active interface and IP address. Apps are ranked by memory with their icons, so the heavy ones are easy to spot.</p>
+        <p>CPU, memory, swap and uptime update as you watch. Memory is split into app, wired and compressed, next to memory pressure. Network shows download and upload speed with the active interface and IP address.</p>
+        <p>Apps are ranked by memory with their icons, so the heavy ones stand out.</p>
       </div>
-      <figure class="shot feature-shot">
-        <picture>
-          <source srcset="assets/screens/system-light.webp" media="(prefers-color-scheme: light)">
-          <img src="assets/screens/system-dark.webp" width="1800" height="1224" loading="lazy"
-               alt="The System page with CPU, memory, network and swap cards above a table of apps, with icons, ranked by memory.">
-        </picture>
-      </figure>
+      <div class="desk desk--bleed-right reveal">
+        <div class="desk-window desk-window--full" data-parallax="-0.05">
+          <picture>
+            <source srcset="assets/shots/system-dark.webp" media="(prefers-color-scheme: dark)">
+            <img class="shot" src="assets/shots/system-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                 alt="The System page with CPU, memory, network and swap cards above a list of apps, with icons, ranked by memory.">
+          </picture>
+        </div>
+      </div>
     </section>
 
-    <section class="feature" aria-labelledby="screentime-title">
-      <div class="feature-text">
+    <!-- Screen Time -->
+    <section class="section section--bleed section--flip" aria-labelledby="screentime-title">
+      <div class="section-head section-head--left reveal">
         <h2 id="screentime-title">Where your day went.</h2>
-        <p>Screen Time shows how long you spent in each app today and this week, and when in the day you were at your Mac.</p>
-        <p>Watching a video or sitting in a call counts even when you're not typing. Idle time, the lock screen and sleep don't. Right-click any app to leave it out.</p>
+        <p>Screen Time shows the time you spent in each app today, this week and by hour, with app icons.</p>
+        <p>Videos and calls count even when you're not typing. Idle time, the lock screen and sleep don't. Right-click any app to ignore it. History stays on your Mac for 30 days.</p>
       </div>
-      <figure class="shot feature-shot">
-        <picture>
-          <source srcset="assets/screens/screen-time-light.webp" media="(prefers-color-scheme: light)">
-          <img src="assets/screens/screen-time-dark.webp" width="1800" height="1224" loading="lazy"
-               alt="The Screen Time page with today's total, a 7-day chart, an hour-by-hour chart and a list of apps with icons and time spent.">
-        </picture>
-      </figure>
+      <div class="desk desk--bleed-left reveal">
+        <div class="desk-window desk-window--full" data-parallax="-0.05">
+          <picture>
+            <source srcset="assets/shots/screen-time-dark.webp" media="(prefers-color-scheme: dark)">
+            <img class="shot" src="assets/shots/screen-time-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                 alt="The Screen Time page: today's total, a chart of the last 7 days, an hour-by-hour chart and a list of apps with icons and time spent.">
+          </picture>
+        </div>
+      </div>
     </section>
 
     <!-- Storage -->
-    <section class="storage" aria-labelledby="storage-title">
-      <div class="storage-head">
-        <h2 id="storage-title">Find what is really filling your disk.</h2>
-        <div class="storage-cols">
-          <p>See free space and its trend, then a breakdown of where it goes: media, dev and simulators, caches, downloads, apps, and macOS and VMs.</p>
-          <p>Space Hogs points at the actual folders, such as node_modules, simulator runtimes or model weights. Quick Wins suggests cleanup commands you review before anything runs. Nothing is ever deleted automatically.</p>
-        </div>
+    <section class="section section--center" id="storage" aria-labelledby="storage-title">
+      <div class="section-head reveal">
+        <h2 id="storage-title">Find what's really filling your disk.</h2>
+        <p>See free space and its trend, then where it goes. Lumen suggests what to clean, and you decide. It never deletes anything on its own.</p>
       </div>
 
       <div class="tabs" data-tabs>
-        <div class="tablist" role="tablist" aria-label="Storage screens" hidden>
-          <button role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
-          <button role="tab" id="tab-hogs" aria-controls="panel-hogs" aria-selected="false" tabindex="-1">Space Hogs</button>
+        <div class="segmented reveal" role="tablist" aria-label="Storage views" hidden>
+          <button type="button" role="tab" id="tab-storage" aria-controls="panel-storage" aria-selected="true">Storage</button>
+          <button type="button" role="tab" id="tab-hogs" aria-controls="panel-hogs" aria-selected="false" tabindex="-1">Space Hogs</button>
+          <button type="button" role="tab" id="tab-wins" aria-controls="panel-wins" aria-selected="false" tabindex="-1">Quick Wins</button>
         </div>
-        <figure class="shot storage-shot" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
-          <img src="assets/screens/storage-dark.webp" width="1800" height="1224" loading="lazy"
-               alt="The Storage overview: a capacity ring showing free space, a free space trend chart, and cards for each category of disk use with its largest folder.">
-        </figure>
-        <figure class="shot storage-shot" id="panel-hogs" role="tabpanel" aria-labelledby="tab-hogs">
-          <img src="assets/screens/space-hogs-dark.webp" width="1800" height="1224" loading="lazy"
-               alt="The Space Hogs list: the largest folders on disk with their size, path and type, and Reveal and Terminal buttons for each.">
-        </figure>
+
+        <div class="desk desk--wide desk--tabs reveal">
+          <div class="tab-panel" id="panel-storage" role="tabpanel" aria-labelledby="tab-storage">
+            <picture>
+              <source srcset="assets/shots/storage-dark.webp" media="(prefers-color-scheme: dark)">
+              <img class="shot" src="assets/shots/storage-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                   alt="The Storage page: a capacity ring showing free space, a free space trend chart, and cards for each category of disk use with its largest folder.">
+            </picture>
+            <p class="tab-caption">Free space, its trend, and where the space goes.</p>
+          </div>
+          <div class="tab-panel" id="panel-hogs" role="tabpanel" aria-labelledby="tab-hogs">
+            <picture>
+              <source srcset="assets/shots/space-hogs-dark.webp" media="(prefers-color-scheme: dark)">
+              <img class="shot" src="assets/shots/space-hogs-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                   alt="The Space Hogs page: the largest folders on disk with their size and path, and buttons to reveal each one in Finder.">
+            </picture>
+            <p class="tab-caption">Space Hogs pinpoints the folders that take the most room.</p>
+          </div>
+          <div class="tab-panel" id="panel-wins" role="tabpanel" aria-labelledby="tab-wins">
+            <picture>
+              <source srcset="assets/shots/quick-wins-dark.webp" media="(prefers-color-scheme: dark)">
+              <img class="shot" src="assets/shots/quick-wins-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                   alt="The Quick Wins page: cleanup suggestions such as simulators, package caches and Docker images, each with its size and the command it would run.">
+            </picture>
+            <p class="tab-caption">Quick Wins suggests cleanup commands that you review before anything runs.</p>
+          </div>
+        </div>
       </div>
+      <p class="section-foot reveal">A desktop widget keeps your free space in view.</p>
     </section>
 
-    <!-- Multi-Mac -->
-    <section class="feature feature--flip" aria-labelledby="sync-title">
-      <div class="feature-text">
-        <h2 id="sync-title">All your Macs in one total.</h2>
-        <p>Use AI tools on more than one Mac? Point Lumen at a folder you already sync, like Google Drive, iCloud Drive or Dropbox. Each Mac adds its usage to the same view.</p>
-        <p>Sync is optional. Each Mac shares only hourly token totals, never prompts or code.</p>
+    <!-- Light -->
+    <section class="section section--tint section--center" aria-labelledby="light-title">
+      <div class="section-head reveal">
+        <h2 id="light-title">Light enough to leave running.</h2>
+        <p>Lumen is a native Swift and SwiftUI app, not Electron.</p>
       </div>
-      <figure class="sync-diagram" aria-label="Diagram: each Mac writes hourly token totals to a synced folder, and every Mac reads the combined totals.">
-        <div class="sync-macs">
-          <div class="sync-mac"><span class="mac-glyph" aria-hidden="true"></span>This Mac</div>
-          <div class="sync-mac"><span class="mac-glyph" aria-hidden="true"></span>Work Mac</div>
-          <div class="sync-mac"><span class="mac-glyph" aria-hidden="true"></span>Home Mac</div>
+      <dl class="stats">
+        <div class="stat reveal">
+          <dt>About this much memory while running</dt>
+          <dd><span class="stat-num"><span data-count-to="40">40</span> MB</span></dd>
         </div>
-        <div class="sync-lines" aria-hidden="true"><span></span><span></span><span></span></div>
-        <div class="sync-folder">
-          <strong>Your synced folder</strong>
-          <span>Hourly token totals per Mac</span>
+        <div class="stat reveal">
+          <dt>About this long for each refresh</dt>
+          <dd><span class="stat-num"><span data-count-to="2">2</span> sec</span></dd>
         </div>
-        <ul class="sync-never">
-          <li>No prompts</li>
-          <li>No code</li>
-        </ul>
-      </figure>
-    </section>
-
-    <!-- Lightweight -->
-    <section class="light" aria-labelledby="light-title">
-      <h2 id="light-title">Light enough to leave running.</h2>
-      <p class="light-lead">Lumen is a native Swift and SwiftUI app, not Electron.</p>
-      <dl class="light-stats">
-        <div>
-          <dt>Memory while running</dt>
-          <dd><span class="big">About 40 MB</span>Down from 226 MB after a binary cache and incremental log parsing.</dd>
-        </div>
-        <div>
-          <dt>Refresh</dt>
-          <dd><span class="big">About 2 seconds</span>Every 5 minutes. The first index of 30 days of logs takes about a minute.</dd>
+        <div class="stat reveal">
+          <dt>Between refreshes</dt>
+          <dd><span class="stat-num"><span data-count-to="5">5</span> min</span></dd>
         </div>
       </dl>
     </section>
 
     <!-- Privacy -->
-    <section class="privacy" id="privacy" aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Private by design.</h2>
-      <p class="privacy-lead">Everything is read locally from files your tools already write. There is no account, no telemetry and no analytics.</p>
-      <div class="privacy-cols">
-        <div>
-          <h3>What Lumen reads</h3>
-          <ul class="paths">
-            <li><code>~/.claude*/projects</code></li>
-            <li>Claude Cowork sessions</li>
-            <li><code>~/.codex/sessions</code></li>
-            <li>Antigravity's conversation databases</li>
-            <li><code>~/.kiro/sessions/cli</code></li>
-            <li>OpenCode's database</li>
-          </ul>
+    <section class="section" id="privacy" aria-labelledby="privacy-title">
+      <div class="privacy">
+        <div class="privacy-head reveal">
+          <h2 id="privacy-title">Private by design.</h2>
+          <p>Lumen reads files your tools already write. There is no account, no telemetry and no analytics.</p>
         </div>
-        <div>
-          <h3>What Lumen never does</h3>
-          <ul class="checks checks--no">
-            <li>Send your prompts or code anywhere</li>
-            <li>Ask you to sign in or create an account</li>
-            <li>Send telemetry or analytics</li>
-            <li>Delete files on its own</li>
-          </ul>
-          <p class="small">The only network request is the optional Update Prices button. It downloads a public price table from GitHub.</p>
+        <div class="privacy-cols">
+          <div class="reveal">
+            <h3>What Lumen reads</h3>
+            <ul class="paths">
+              <li><code>~/.claude*/projects</code></li>
+              <li>Claude Cowork sessions</li>
+              <li><code>~/.codex/sessions</code></li>
+              <li>Antigravity's conversation databases</li>
+              <li><code>~/.kiro/sessions/cli</code></li>
+              <li>OpenCode's database</li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <h3>What leaves your Mac</h3>
+            <p>Nothing, unless you click Update Prices. That optional button downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">LiteLLM's public price table</a> from GitHub. It is the only network request Lumen makes.</p>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Install -->
-    <section class="install" id="install" aria-labelledby="install-title">
-      <div class="install-inner">
-        <img class="install-icon" src="assets/logo.svg" alt="" width="512" height="512" loading="lazy">
-        <h2 id="install-title">Install Lumen</h2>
-        <a class="btn" href="/download/Lumen.dmg" download>Download Lumen 1.1.0</a>
-        <p class="cta-meta">Version 1.1.0 · macOS 14 Sonoma or later · Apple silicon · 3 MB</p>
+    <section class="section section--install" id="install" aria-labelledby="install-title">
+      <div class="install reveal">
+        <img class="install-icon" src="assets/logo.svg" alt="" width="112" height="112" loading="lazy">
+        <h2 id="install-title">Get Lumen.</h2>
+        <p>Paste this in Terminal. It downloads Lumen, puts it in Applications and opens it.</p>
+        <div class="cmd cmd--large" data-copy-root>
+          <code class="cmd-text">curl -fsSL https://uselumen.app/install.sh | bash</code>
+          <button class="cmd-copy" type="button" data-copy="curl -fsSL https://uselumen.app/install.sh | bash" aria-label="Copy install command">Copy</button>
+        </div>
+        <p class="small"><a href="/install.sh">View the script</a></p>
 
-        <ol class="steps">
-          <li>Open <strong>Lumen.dmg</strong> and drag Lumen to Applications.</li>
-          <li>Open it the first time with right-click, as described below.</li>
-          <li>Lumen appears in the menu bar. The first index of your AI logs takes about a minute.</li>
-        </ol>
-
-        <div class="notice" role="note">
-          <h3>First launch</h3>
-          <p>Lumen is in preview and not yet notarized by Apple. After moving Lumen to Applications, right-click (or Control-click) Lumen and choose Open, then click Open in the dialog. You only need to do this once.</p>
-          <p>Alternatively, try to open Lumen once, then go to System Settings → Privacy &amp; Security and click "Open Anyway".</p>
+        <div class="install-alt">
+          <a class="btn btn--secondary" href="/download/Lumen.dmg" download>Download the .dmg</a>
+          <p class="small">Version 1.1.0 · macOS 14 or later · Apple&nbsp;silicon · 3&nbsp;MB</p>
+          <div class="first-open">
+            <h3>First time opening it?</h3>
+            <p>Drag Lumen to Applications, then run this once in Terminal:</p>
+            <div class="cmd" data-copy-root>
+              <code class="cmd-text">xattr -dr com.apple.quarantine /Applications/Lumen.app</code>
+              <button class="cmd-copy" type="button" data-copy="xattr -dr com.apple.quarantine /Applications/Lumen.app" aria-label="Copy xattr command">Copy</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- FAQ -->
-    <section class="faq" id="faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">Questions</h2>
-      <div class="faq-list">
-        <details>
-          <summary>How accurate is the estimated cost?</summary>
-          <p>Lumen counts the tokens your tools record and prices them at public API list prices, using a bundled LiteLLM price table. That is what the same tokens would cost pay-as-you-go. If you pay for a subscription, you pay less. Anthropic's 1-hour cache-write pricing is included. Models with no public price are shown as unpriced instead of guessed. Click Update Prices to get the latest table.</p>
-        </details>
-        <details>
-          <summary>Which tools does Lumen support?</summary>
-          <p>Claude Code (the CLI, the Code tab in the Claude Desktop app, and Cowork), Codex, Antigravity, Kiro CLI (shown in credits) and OpenCode.</p>
-        </details>
-        <details>
-          <summary>Why isn't my ChatGPT, Claude.ai or Cursor usage counted?</summary>
-          <p>ChatGPT, Claude.ai and Claude Desktop chat, Cursor, Devin and other cloud-run agents don't store token counts on your Mac. Lumen only reads local files, so it can't count them.</p>
-        </details>
-        <details>
-          <summary>I use two Claude accounts. Can Lumen split them?</summary>
-          <p>Not if they share one <code>~/.claude</code> folder, because the logs can't be told apart. Set <code>CLAUDE_CONFIG_DIR</code> to a separate folder for each account and Lumen will show them separately.</p>
-        </details>
-        <details>
-          <summary>Can I combine usage from several Macs?</summary>
-          <p>Yes. Choose a folder you already sync with Google Drive, iCloud Drive or Dropbox on each Mac. Each Mac writes only hourly token totals there, never prompts or code.</p>
-        </details>
-        <details>
-          <summary>Does Lumen send my data anywhere?</summary>
-          <p>No. There is no account, no telemetry and no analytics. The only network request is the optional Update Prices button, which downloads a public price table from GitHub.</p>
-        </details>
-        <details>
-          <summary>How much memory does it use?</summary>
-          <p>About 40 MB while running. The first index of 30 days of logs takes about a minute. After that, refreshes take about 2 seconds and run every 5 minutes.</p>
-        </details>
-        <details>
-          <summary>macOS says Lumen can't be opened. What do I do?</summary>
-          <p>Lumen is in preview and not yet notarized by Apple. After moving Lumen to Applications, right-click (or Control-click) Lumen and choose Open, then click Open in the dialog. You only need to do this once.</p>
-          <p>You can also go to System Settings → Privacy &amp; Security and click "Open Anyway" after a first attempt to open it.</p>
-        </details>
-        <details>
-          <summary>What do I need to run it?</summary>
-          <p>A Mac with Apple silicon running macOS 14 Sonoma or later.</p>
-        </details>
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="faq">
+        <h2 id="faq-title" class="reveal">Questions</h2>
+        <div class="faq-list">
+          <details>
+            <summary>How accurate is the estimated cost?</summary>
+            <p>Lumen counts the tokens your tools record and prices them at public API list prices from <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">LiteLLM's public price table</a>. That is what the same tokens would cost pay-as-you-go. If you pay for a subscription, you pay less. Models without a public price are marked as unpriced instead of guessed. Click Update Prices to get the latest table.</p>
+          </details>
+          <details>
+            <summary>Which tools does Lumen support?</summary>
+            <p>Claude Code (the CLI, the Code tab in the Claude Desktop app, and Cowork), Codex, Antigravity, Kiro CLI (shown in credits), OpenCode, Devin CLI and Desktop, Grok Build CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code (in VS Code, Cursor, Windsurf and other VS Code–based editors) and Command Code. Tools you don't have simply don't appear.</p>
+          </details>
+          <details>
+            <summary>Why isn't my ChatGPT, claude.ai or Cursor usage counted?</summary>
+            <p>ChatGPT, claude.ai, Cursor and other cloud-run tools don't store token counts on your Mac. Lumen only reads local files, so it can't count them.</p>
+          </details>
+          <details>
+            <summary>I use two Claude accounts. Can Lumen split them?</summary>
+            <p>Not if they share one <code>~/.claude</code> folder, because the logs can't be told apart. Set <code>CLAUDE_CONFIG_DIR</code> to a separate folder for each account and Lumen shows them separately.</p>
+          </details>
+          <details>
+            <summary>Does Lumen send my data anywhere?</summary>
+            <p>No. There is no account, no telemetry and no analytics. The only network request is the optional Update Prices button, which downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">LiteLLM's public price table</a> from GitHub.</p>
+          </details>
+          <details>
+            <summary>How much memory does it use?</summary>
+            <p>About 40 MB while running. Lumen refreshes every 5 minutes, and each refresh takes about 2 seconds.</p>
+          </details>
+          <details>
+            <summary>What do I need to run it?</summary>
+            <p>A Mac with Apple silicon running macOS 14 Sonoma or later.</p>
+          </details>
+          <details>
+            <summary>How do I install or update Lumen?</summary>
+            <p>Run <code>curl -fsSL https://uselumen.app/install.sh | bash</code> in Terminal. It downloads Lumen, puts it in Applications and opens it. Run the same command again to update; it quits the running copy and replaces it.</p>
+            <p>If you prefer the .dmg, drag Lumen to Applications and run <code>xattr -dr com.apple.quarantine /Applications/Lumen.app</code> once before opening it.</p>
+          </details>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p>© 2026 Lumen</p>
+      <a class="brand brand--footer" href="#top" aria-label="Lumen home">
+        <img src="assets/logo.svg" alt="" width="22" height="22" loading="lazy">
+        <span>Lumen</span>
+      </a>
       <nav aria-label="Footer">
         <a href="#privacy">Privacy</a>
         <a href="#faq">FAQ</a>
+        <a href="#install">Install</a>
         <a href="/download/Lumen.dmg" download>Download</a>
       </nav>
-      <p>Made for macOS</p>
+      <p>© 2026 Lumen. Made for macOS.</p>
     </div>
   </footer>
 </body>
