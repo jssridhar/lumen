@@ -10,35 +10,6 @@ fi
 
 BUNDLE_ID="${LUMEN_BUNDLE_ID:-app.uselumen.lumen}"
 SIGN_ID="${LUMEN_SIGN_ID:-}"
-SIGN_NAME=""
-TEAM_ID=""
-
-if [[ -z "$SIGN_ID" ]]; then
-    AUTO_LINE="$(security find-identity -v -p codesigning 2>/dev/null | grep "Apple Development:" | head -n 1 || true)"
-    if [[ -n "$AUTO_LINE" ]]; then
-        SIGN_ID="$(echo "$AUTO_LINE" | awk '{print $2}')"
-        SIGN_NAME="$(echo "$AUTO_LINE" | sed -E 's/.*"([^"]+)".*/\1/')"
-    fi
-fi
-
-if [[ -n "$SIGN_ID" && "$SIGN_ID" != "-" ]]; then
-    CERT_PEM="$(security find-certificate -c "${SIGN_NAME:-$SIGN_ID}" -p 2>/dev/null || true)"
-    if [[ -n "$CERT_PEM" ]]; then
-        TEAM_ID="$(echo "$CERT_PEM" | openssl x509 -noout -subject 2>/dev/null | sed -nE 's/.*OU *= *([A-Z0-9]+).*/\1/p' | head -n 1 || true)"
-    fi
-    if [[ -n "$TEAM_ID" ]]; then
-        APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-${TEAM_ID}.${BUNDLE_ID}}"
-    else
-        APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-group.${BUNDLE_ID}}"
-    fi
-    echo "==> Signing with certificate (Team ID detected: ${TEAM_ID:-none})"
-else
-    SIGN_ID="-"
-    APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-group.${BUNDLE_ID}}"
-    echo "==> No Apple Development certificate found — using ad-hoc signing"
-fi
-
-echo "==> Bundle ID: $BUNDLE_ID | App Group: $APP_GROUP_ID"
 
 STAGED_APP="$BUILD_DIR/Lumen.app"
 WIDGET_REL="Contents/PlugIns/LumenWidget.appex"
@@ -106,6 +77,45 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/Widget/LumenTimelineProvider.swift" \
     "$PROJECT_DIR/Widget/LumenWidgetViews.swift" \
     "$PROJECT_DIR/Widget/LumenWidgetBundle.swift"
+
+SIGN_NAME=""
+TEAM_ID=""
+if [[ -z "$SIGN_ID" ]]; then
+    SIGN_PROBE="$BUILD_DIR/.sign_probe"
+    cp "$BUILD_DIR/Lumen" "$SIGN_PROBE"
+    while IFS= read -r AUTO_LINE; do
+        [[ -z "$AUTO_LINE" ]] && continue
+        CAND_HASH="$(echo "$AUTO_LINE" | awk '{print $2}')"
+        CAND_NAME="$(echo "$AUTO_LINE" | sed -E 's/.*"([^"]+)".*/\1/')"
+        if codesign --force --sign "$CAND_HASH" --timestamp=none "$SIGN_PROBE" >/dev/null 2>&1 \
+           && codesign --verify --strict "$SIGN_PROBE" >/dev/null 2>&1; then
+            SIGN_ID="$CAND_HASH"
+            SIGN_NAME="$CAND_NAME"
+            break
+        fi
+        echo "==> Skipping unusable/revoked certificate: $CAND_NAME ($CAND_HASH)"
+    done < <(security find-identity -v -p codesigning 2>/dev/null | grep "Apple Development:" || true)
+    rm -f "$SIGN_PROBE"
+fi
+
+if [[ -n "$SIGN_ID" && "$SIGN_ID" != "-" ]]; then
+    CERT_PEM="$(security find-certificate -c "${SIGN_NAME:-$SIGN_ID}" -p 2>/dev/null || true)"
+    if [[ -n "$CERT_PEM" ]]; then
+        TEAM_ID="$(echo "$CERT_PEM" | openssl x509 -noout -subject 2>/dev/null | sed -nE 's/.*OU *= *([A-Z0-9]+).*/\1/p' | head -n 1 || true)"
+    fi
+    if [[ -n "$TEAM_ID" ]]; then
+        APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-${TEAM_ID}.${BUNDLE_ID}}"
+    else
+        APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-group.${BUNDLE_ID}}"
+    fi
+    echo "==> Signing with certificate (Team ID detected: ${TEAM_ID:-none})"
+else
+    SIGN_ID="-"
+    APP_GROUP_ID="${LUMEN_APP_GROUP_ID:-group.${BUNDLE_ID}}"
+    echo "==> No valid Apple Development certificate found — using ad-hoc signing"
+fi
+
+echo "==> Bundle ID: $BUNDLE_ID | App Group: $APP_GROUP_ID"
 
 render_template() {
     local src="$1"
