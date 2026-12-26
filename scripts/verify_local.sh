@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SDK_PATH="$(xcrun --show-sdk-path --sdk macosx)"
+ARCH="$(uname -m)"
+TARGET="${ARCH}-apple-macos14.0"
+OS_VER="$(sw_vers -productVersion)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/lumen-verify.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+FM_FLAGS=()
+HAS_FM_SDK=0
+if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
+    FM_FLAGS=(-weak_framework FoundationModels)
+    HAS_FM_SDK=1
+fi
+
+echo "==> Lumen Local Verification"
+echo "    macOS: $OS_VER ($ARCH)"
+echo "    SDK:   $SDK_PATH"
+if [[ "$HAS_FM_SDK" -eq 1 ]]; then
+    echo "    FoundationModels in SDK: YES (will weak-link)"
+else
+    echo "    FoundationModels in SDK: NO (features auto-hidden)"
+fi
+echo ""
+
+echo "==> [1/5] Running Swift accuracy & gating unit tests..."
+xcrun --sdk macosx swiftc \
+    -target "$TARGET" \
+    -sdk "$SDK_PATH" \
+    -parse-as-library \
+    -framework SwiftUI \
+    -framework AppKit \
+    -framework Charts \
+    -framework IOKit \
+    ${FM_FLAGS[@]+"${FM_FLAGS[@]}"} \
+    -lsqlite3 \
+    -o "$TMP_DIR/LumenAccuracyTests" \
+    "$PROJECT_DIR/Shared/StorageModels.swift" \
+    "$PROJECT_DIR/Shared/SharedStore.swift" \
+    "$PROJECT_DIR/Shared/DesignSystem.swift" \
+    "$PROJECT_DIR/App/AIPricing.swift" \
+    "$PROJECT_DIR/App/AIUsageScanner.swift" \
+    "$PROJECT_DIR/App/AIToolReaders.swift" \
+    "$PROJECT_DIR/App/ScreenTime.swift" \
+    "$PROJECT_DIR/App/DiskScanner.swift" \
+    "$PROJECT_DIR/App/SystemMonitor.swift" \
+    "$PROJECT_DIR/App/LocalIntelligence.swift" \
+    "$PROJECT_DIR/Tests/LumenAccuracyTests.swift"
+"$TMP_DIR/LumenAccuracyTests"
+echo ""
+
+echo "==> [2/5] Running live on-device FoundationModels smoke test..."
+cat > "$TMP_DIR/fm_smoke.swift" <<'EOF'
+import Foundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+@main
+struct Smoke {
+    static func main() async {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available:
+                print("    Status: available")
+                let start = Date()
+                do {
+                    let session = LanguageModelSession(
+                        instructions: "Reply in one plain sentence using only the given numbers."
+                    )
+                    let opts = GenerationOptions(temperature: 0.2, maximumResponseTokens: 60)
+                    let resp = try await session.respond(
+                        to: "CPU 18%, RAM 12/32 GB, AI spend $4.20 today, 180 GB free.",
+                        options: opts
+                    )
+                    let ms = Int(Date().timeIntervalSince(start) * 1000)
+                    print("    Inference OK (\(ms) ms): \(resp.content.trimmingCharacters(in: .whitespacesAndNewlines))")
+                } catch {
+                    print("    Inference error: \(error)")
+                    exit(1)
+                }
+            case .unavailable(let reason):
+                print("    Status: unavailable (\(reason)) — Lumen will auto-hide on-device features.")
+            @unknown default:
+                print("    Status: unavailable (unknown) — Lumen will auto-hide on-device features.")
+            }
+            return
+        }
+        #endif
+        print("    Status: unsupported OS/SDK — Lumen will auto-hide on-device features.")
+    }
+}
+EOF
+xcrun --sdk macosx swiftc \
+    -target "$TARGET" \
+    -sdk "$SDK_PATH" \
+    -parse-as-library \
+    ${FM_FLAGS[@]+"${FM_FLAGS[@]}"} \
+    -o "$TMP_DIR/fm_smoke" \
+    "$TMP_DIR/fm_smoke.swift"
+"$TMP_DIR/fm_smoke"
+echo ""
+
+echo "==> [3/5] Building and installing /Applications/Lumen.app..."
+"$PROJECT_DIR/scripts/build.sh"
+echo ""
+
+echo "==> [4/5] Verifying code signature and FoundationModels weak-linking..."
+codesign --verify --deep --strict /Applications/Lumen.app
+OTOOL_LINE="$(otool -L /Applications/Lumen.app/Contents/MacOS/Lumen | grep -i FoundationModels || true)"
+if [[ "$HAS_FM_SDK" -eq 1 ]]; then
+    if [[ -z "$OTOOL_LINE" ]]; then
+        echo "FAIL: FoundationModels was in the SDK but missing from Lumen binary."
+        exit 1
+    fi
+    if ! echo "$OTOOL_LINE" | grep -q "weak"; then
+        echo "FAIL: FoundationModels is NOT weakly linked:"
+        echo "    $OTOOL_LINE"
+        exit 1
+    fi
+    echo "    OK (weak-linked): $(echo "$OTOOL_LINE" | xargs)"
+else
+    echo "    OK: Built without FoundationModels SDK (gracefully hidden mode)"
+fi
+echo ""
+
+echo "==> [5/5] Launching Lumen and checking memory..."
+open /Applications/Lumen.app
+sleep 3
+PID="$(pgrep -x Lumen | head -n 1 || true)"
+if [[ -z "$PID" ]]; then
+    echo "FAIL: Lumen did not stay running after launch."
+    exit 1
+fi
+MEM="$(ps -o rss= -p "$PID" | awk '{printf "%.1f MB", $1/1024}')"
+echo "    Running (PID $PID) · RSS: $MEM"
+echo ""
+echo "========================================================="
+echo "  PASS: Lumen is built, verified, and running."
+echo "  Try: Open Lumen and press Cmd+K, or toggle Apple"
+echo "  Intelligence in System Settings to verify auto-hide."
+echo "========================================================="

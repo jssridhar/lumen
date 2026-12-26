@@ -369,7 +369,16 @@ struct LumenAccuracyTests {
     // MARK: - Local Intelligence (FoundationModels gating & deterministic facts)
 
     private static func testLocalIntelligenceFacts(_ t: TestRunner) {
-        t.check(LocalIntelligence.detectStatus() == .unsupportedOS, "detectStatus reports .unsupportedOS on macOS 15 CI")
+        let detected = LocalIntelligence.detectStatus()
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            t.check(detected != .unsupportedOS, "macOS 26+ SDK reports live FoundationModels status (got \(detected))")
+        } else {
+            t.check(detected == .unsupportedOS, "macOS <26 reports .unsupportedOS")
+        }
+        #else
+        t.check(detected == .unsupportedOS, "SDK without FoundationModels reports .unsupportedOS")
+        #endif
         t.check(!LocalModelStatus.unsupportedOS.shouldShowSettingsSection, "unsupportedOS hides Settings section")
         t.check(!LocalModelStatus.deviceNotEligible.shouldShowSettingsSection, "deviceNotEligible hides Settings section")
         t.check(LocalModelStatus.appleIntelligenceDisabled.shouldShowSettingsSection, "appleIntelligenceDisabled shows Settings section")
