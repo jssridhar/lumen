@@ -30,6 +30,7 @@ private final class TestRunner {
 }
 
 @main
+@MainActor
 struct LumenAccuracyTests {
     static func main() {
         let t = TestRunner()
