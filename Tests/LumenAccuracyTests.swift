@@ -106,6 +106,31 @@ struct LumenAccuracyTests {
         // Reported USD == 0 falls back to price table
         let evZero = AIUsageEvent(t: 1000, k: 3, m: 0, p: -1, i: 1_000_000, cr: 0, cw: 0, o: 0, d: 2, usd: 0.0)
         t.approx(AIPricing.cost(of: evZero, model: "claude-sonnet-4-5"), 3.0, "$0 reported USD falls back to LiteLLM")
+
+        // Stale partial override keeps all bundled models and uses newer bundled price on conflict
+        let olderDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let newerDate = Date(timeIntervalSince1970: 1_800_000_000)
+        let pOld = AIPricing.Price(input: 9.0, output: 18.0, cacheRead: nil, cacheWrite: nil, cacheWrite1h: nil)
+        let pNew = AIPricing.Price(input: 3.0, output: 15.0, cacheRead: nil, cacheWrite: nil, cacheWrite1h: nil)
+        let pExtra = AIPricing.Price(input: 1.25, output: 5.0, cacheRead: nil, cacheWrite: nil, cacheWrite1h: nil)
+        let mergedStale = AIPricing.merge(
+            bundled: ["shared": pNew, "grok-4.20": pExtra],
+            bundledDate: newerDate,
+            override: ["shared": pOld, "override-only": pOld],
+            overrideDate: olderDate
+        )
+        t.check(mergedStale.count == 3, "stale override preserves bundled models and keeps unique override entries")
+        t.approx(mergedStale["shared"]?.input, 3.0, "stale override does not shadow newer bundled price")
+        t.approx(mergedStale["grok-4.20"]?.input, 1.25, "bundled-only model survives stale override")
+
+        let mergedFresh = AIPricing.merge(
+            bundled: ["shared": pOld, "grok-4.20": pExtra],
+            bundledDate: olderDate,
+            override: ["shared": pNew],
+            overrideDate: newerDate
+        )
+        t.check(mergedFresh.count == 2, "newer partial override keeps bundled models")
+        t.approx(mergedFresh["shared"]?.input, 3.0, "newer override wins on conflict")
     }
 
     // MARK: - ISO 8601

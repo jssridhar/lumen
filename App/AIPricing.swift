@@ -29,9 +29,14 @@ enum AIPricing {
         return t
     }
 
+    private static func modDate(of url: URL?) -> Date? {
+        guard let url else { return nil }
+        return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
     static var tableDate: Date? {
-        let url = FileManager.default.fileExists(atPath: overrideURL.path) ? overrideURL : bundledURL
-        return url.flatMap { (try? FileManager.default.attributesOfItem(atPath: $0.path))?[.modificationDate] as? Date }
+        let dates = [modDate(of: overrideURL), modDate(of: bundledURL)].compactMap { $0 }
+        return dates.max()
     }
 
     private static var bundledURL: URL? {
@@ -42,20 +47,46 @@ enum AIPricing {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    private static func load() -> [String: Price] {
-        for url in [overrideURL, bundledURL].compactMap({ $0 }) {
-            guard let data = try? Data(contentsOf: url),
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let models = root["models"] as? [String: [Any]] else { continue }
-            var out: [String: Price] = [:]
-            for (name, arr) in models where arr.count >= 2 {
-                func num(_ i: Int) -> Double? { i < arr.count ? (arr[i] as? NSNumber)?.doubleValue : nil }
-                guard let i = num(0), let o = num(1) else { continue }
-                out[name] = Price(input: i, output: o, cacheRead: num(2), cacheWrite: num(3), cacheWrite1h: num(4))
-            }
-            if !out.isEmpty { return out }
+    private static func parseTable(at url: URL) -> [String: Price] {
+        guard let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = root["models"] as? [String: [Any]] else { return [:] }
+        var out: [String: Price] = [:]
+        for (name, arr) in models where arr.count >= 2 {
+            func num(_ i: Int) -> Double? { i < arr.count ? (arr[i] as? NSNumber)?.doubleValue : nil }
+            guard let i = num(0), let o = num(1) else { continue }
+            out[name] = Price(input: i, output: o, cacheRead: num(2), cacheWrite: num(3), cacheWrite1h: num(4))
         }
-        return [:]
+        return out
+    }
+
+    /// Combines bundled and cached price tables so new bundled models are never shadowed by an older override.
+    static func merge(
+        bundled: [String: Price],
+        bundledDate: Date?,
+        override: [String: Price],
+        overrideDate: Date?
+    ) -> [String: Price] {
+        if override.isEmpty { return bundled }
+        if bundled.isEmpty { return override }
+        var out = bundled
+        if (overrideDate ?? .distantPast) > (bundledDate ?? .distantPast) {
+            out.merge(override) { _, new in new }
+        } else {
+            out.merge(override) { existing, _ in existing }
+        }
+        return out
+    }
+
+    private static func load() -> [String: Price] {
+        let bundled = bundledURL.map { parseTable(at: $0) } ?? [:]
+        let override = parseTable(at: overrideURL)
+        return merge(
+            bundled: bundled,
+            bundledDate: modDate(of: bundledURL),
+            override: override,
+            overrideDate: modDate(of: overrideURL)
+        )
     }
 
     /// Finds a price for names like "claude-opus-5-6", "Claude Opus 5.5 (Medium)", "claude-sonnet-4-5[1m]",
