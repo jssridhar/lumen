@@ -327,6 +327,7 @@ struct AIUsagePage: View {
         VStack(alignment: .leading, spacing: 24) {
             if let s = ai.summary {
                 spendCard(s)
+                AIInsightsCard(summary: s)
                 toolsSection(s)
                 trendsSection(s)
                 modelsSection(s)
@@ -700,11 +701,16 @@ private struct ToolCard: View {
 struct SystemPage: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var sys = SystemMonitor.shared
+    var disk: StorageSnapshot = DemoData.snapshot
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
-                DPSectionHeader("Now", trailing: "Updates every 3 seconds")
+                HStack(alignment: .center, spacing: 10) {
+                    DPSectionHeader("Now", trailing: "Updates every 3 seconds")
+                    SystemDiagnoseButton(disk: disk)
+                }
+                SystemDiagnosisCard()
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)], spacing: 14) {
                     cpuCard
                     memoryCard

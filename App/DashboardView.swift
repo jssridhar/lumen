@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-private enum HogSmartFilter: String, CaseIterable, Identifiable {
+enum HogSmartFilter: String, CaseIterable, Identifiable {
     case all = "All"
     case safeCache = "Safe Cache"
     case devBloat = "Dev Bloat"
@@ -16,10 +16,12 @@ private enum HogSmartFilter: String, CaseIterable, Identifiable {
 struct DashboardView: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var state: AppState
+    @ObservedObject private var intel = LocalIntelligence.shared
     var onShowOnboarding: (() -> Void)? = nil
     @State private var smartFilter: HogSmartFilter = .all
     @State private var expandedHogIDs: Set<String>
     @State private var copiedID: String? = nil
+    @State private var showCommandSheet = false
 
     init(
         state: AppState,
@@ -77,7 +79,7 @@ struct DashboardView: View {
                     case .ai:
                         AIUsagePage()
                     case .system:
-                        SystemPage()
+                        SystemPage(disk: state.snapshot)
                     case .screenTime:
                         ScreenTimePage()
                     case .overview:
@@ -98,6 +100,17 @@ struct DashboardView: View {
             .navigationTitle(state.selectedTab.rawValue)
             .navigationSubtitle(toolbarSubtitle)
             .toolbar {
+                if intel.isFeatureEnabled {
+                    ToolbarItem(placement: .automatic) {
+                        Button {
+                            showCommandSheet = true
+                        } label: {
+                            Label("Ask or Jump", systemImage: "sparkles")
+                        }
+                        .keyboardShortcut("k", modifiers: .command)
+                        .help("Ask about your Mac or jump anywhere (⌘K)")
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         refreshCurrentTab()
@@ -112,6 +125,9 @@ struct DashboardView: View {
                     .disabled(isRefreshing || state.isDemoMode)
                 }
             }
+        }
+        .sheet(isPresented: $showCommandSheet) {
+            LumenCommandSheet(state: state, smartFilter: $smartFilter, isPresented: $showCommandSheet)
         }
         .sheet(item: $state.pendingTerminalCommand) { req in
             TerminalCommandConfirmSheet(
@@ -347,6 +363,8 @@ struct DashboardView: View {
                 .dpCard(cornerRadius: 15, padding: 18)
             }
             .fixedSize(horizontal: false, vertical: true)
+
+            DiskDeltaExplainCard(snapshot: state.snapshot, history: state.history)
 
             // Category Breakdown
             VStack(alignment: .leading, spacing: 12) {
@@ -647,6 +665,8 @@ struct DashboardView: View {
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .help("Open folder in Terminal.app")
+
+                                FolderExplainButton(item: item)
                             }
                             .contextMenu {
                                 Button {
@@ -671,6 +691,8 @@ struct DashboardView: View {
                                 }
                             }
                         }
+
+                        FolderExplanationNote(item: item)
 
                         if isExpanded, let children = item.topChildren, !children.isEmpty {
                             Divider().overlay(DPColors.divider(scheme))
@@ -745,71 +767,82 @@ struct DashboardView: View {
                 DPBadge(text: "~\(ByteFmt.format(state.snapshot.totalReclaimableBytes)) potential", tone: .warning)
             }
 
+            ReclaimGoalPlannerBar(reclaimables: state.snapshot.reclaimables, freeBytes: state.snapshot.freeBytes)
+
             ForEach(state.snapshot.reclaimables) { item in
                 let isSafe = item.safety == "Safe cache"
-                HStack(alignment: .center, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 8) {
-                            Text(item.title)
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(DPColors.primaryInk(scheme))
-                            DPBadge(text: item.safety, tone: isSafe ? .positive : .warning, compact: true)
-                        }
-                        Text(item.detail)
-                            .font(.caption)
-                            .foregroundStyle(DPColors.secondaryInk(scheme))
-                        if let cmd = item.cleanupCommand {
-                            HStack(spacing: 6) {
-                                Text(cmd)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .textSelection(.enabled)
-                                Spacer(minLength: 4)
-                                Button {
-                                    state.copyToClipboard(cmd)
-                                    copiedID = item.id
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                                        if copiedID == item.id { copiedID = nil }
-                                    }
-                                } label: {
-                                    Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(copiedID == item.id ? Color.green : Color.secondary)
-                                        .frame(width: 22, height: 20)
-                                        .contentShape(Rectangle())
+                let isPlanned = intel.plannedReclaimIDs.contains(item.id)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 8) {
+                                Text(item.title)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(DPColors.primaryInk(scheme))
+                                DPBadge(text: item.safety, tone: isSafe ? .positive : .warning, compact: true)
+                                if isPlanned {
+                                    DPBadge(text: "Planned", tone: .info, compact: true)
                                 }
-                                .buttonStyle(.borderless)
-                                .help(copiedID == item.id ? "Copied" : "Copy command")
                             }
-                            .padding(.leading, 8)
-                            .padding(.trailing, 2)
-                            .padding(.vertical, 2)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
-                            .frame(maxWidth: 520, alignment: .leading)
+                            Text(item.detail)
+                                .font(.caption)
+                                .foregroundStyle(DPColors.secondaryInk(scheme))
+                            if let cmd = item.cleanupCommand {
+                                HStack(spacing: 6) {
+                                    Text(cmd)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .textSelection(.enabled)
+                                    Spacer(minLength: 4)
+                                    Button {
+                                        state.copyToClipboard(cmd)
+                                        copiedID = item.id
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                            if copiedID == item.id { copiedID = nil }
+                                        }
+                                    } label: {
+                                        Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(copiedID == item.id ? Color.green : Color.secondary)
+                                            .frame(width: 22, height: 20)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help(copiedID == item.id ? "Copied" : "Copy command")
+                                }
+                                .padding(.leading, 8)
+                                .padding(.trailing, 2)
+                                .padding(.vertical, 2)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DPColors.cardSurfaceElevated(scheme)))
+                                .frame(maxWidth: 520, alignment: .leading)
+                            }
                         }
-                    }
-                    Spacer()
-                    Text(ByteFmt.format(item.bytes))
-                        .font(.system(size: 17, weight: .semibold))
-                        .monospacedDigit()
+                        Spacer()
+                        Text(ByteFmt.format(item.bytes))
+                            .font(.system(size: 17, weight: .semibold))
+                            .monospacedDigit()
 
-                    HStack(spacing: 6) {
-                        Button {
-                            state.revealInFinder(path: item.path)
-                        } label: {
-                            Image(systemName: "folder")
-                        }
-                        .help("Show in Finder")
-                        if let cmd = item.cleanupCommand {
-                            Button("Clean Up…") {
-                                state.requestRunInTerminal(title: item.title, command: cmd, workingDirectory: item.path)
+                        HStack(spacing: 6) {
+                            ReclaimExplainButton(item: item)
+                            Button {
+                                state.revealInFinder(path: item.path)
+                            } label: {
+                                Image(systemName: "folder")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .help("Show in Finder")
+                            if let cmd = item.cleanupCommand {
+                                Button("Clean Up…") {
+                                    state.requestRunInTerminal(title: item.title, command: cmd, workingDirectory: item.path)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
                         }
+                        .controlSize(.regular)
                     }
-                    .controlSize(.regular)
+
+                    ReclaimExplanationNote(item: item)
                 }
                 .dpCard(cornerRadius: 14, padding: 16)
             }
@@ -879,6 +912,8 @@ private struct SettingsPage: View {
                     Text(ai.priceStatus ?? AIPricing.tableDate.map { "Updated \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Bundled")
                 }
             }
+
+            LocalIntelligenceSettingsSection()
 
             Section("Screen Time") {
                 if screenTime.store.ignored.isEmpty {

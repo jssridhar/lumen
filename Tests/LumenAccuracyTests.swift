@@ -52,6 +52,7 @@ struct LumenAccuracyTests {
         testSQLiteURIEncodingAndCutoffs(t, dir: tmpRoot)
         testPrivacyGuards(t)
         testScreenTimeFormat(t)
+        testLocalIntelligenceFacts(t)
 
         t.finish()
     }
@@ -363,5 +364,120 @@ struct LumenAccuracyTests {
         t.check(ScreenTimeTracker.format(900) == "15m", "900s formats as 15m")
         t.check(ScreenTimeTracker.format(3600) == "1h", "3600s formats as 1h")
         t.check(ScreenTimeTracker.format(5400) == "1h 30m", "5400s formats as 1h 30m")
+    }
+
+    // MARK: - Local Intelligence (FoundationModels gating & deterministic facts)
+
+    private static func testLocalIntelligenceFacts(_ t: TestRunner) {
+        t.check(LocalIntelligence.detectStatus() == .unsupportedOS, "detectStatus reports .unsupportedOS on macOS 15 CI")
+        t.check(!LocalModelStatus.unsupportedOS.shouldShowSettingsSection, "unsupportedOS hides Settings section")
+        t.check(!LocalModelStatus.deviceNotEligible.shouldShowSettingsSection, "deviceNotEligible hides Settings section")
+        t.check(LocalModelStatus.appleIntelligenceDisabled.shouldShowSettingsSection, "appleIntelligenceDisabled shows Settings section")
+        t.check(LocalModelStatus.downloading.shouldShowSettingsSection, "downloading shows Settings section")
+        t.check(LocalModelStatus.available.isAvailable, "available reports isAvailable == true")
+
+        let now = Date()
+        let cal = Calendar.current
+        let healthySys = SystemMonitorSnapshot(
+            cpuPercent: 18, loadAverage: (1.2, 1.1, 1.0), coreCount: 10,
+            memoryUsedBytes: 12_000_000_000, memoryTotalBytes: 32_000_000_000,
+            appMemoryBytes: 7_000_000_000, wiredBytes: 3_000_000_000, compressedBytes: 2_000_000_000,
+            swapUsedBytes: 0, swapTotalBytes: 0, pressure: .normal, topApps: [], aiApps: []
+        )
+        let healthyDisk = StorageSnapshot(
+            scannedAt: now, volumeName: "Macintosh HD",
+            totalBytes: 500_000_000_000, usedBytes: 300_000_000_000, freeBytes: 200_000_000_000,
+            purgeableBytes: 5_000_000_000, vmSwapBytes: 0,
+            categories: [], topHogs: [], reclaimables: [], totalReclaimableBytes: 0,
+            permissionWarnings: [], scanDurationSeconds: 1.0
+        )
+        t.check(LumenFacts.detectAnomalies(ai: nil, sys: healthySys, disk: healthyDisk, history: []).isEmpty, "healthy baseline produces zero anomalies")
+
+        var claude = AIProviderSummary(provider: .claude, hasData: true)
+        claude.today.cost = 18.0
+        claude.week.cost = 21.0 // $3/day avg -> 6x spike today
+        claude.limits = AIRateLimits(
+            capturedAt: now,
+            primary: AIRateWindow(usedPercent: 92, windowMinutes: 300, resetsAt: nil),
+            secondary: nil,
+            plan: "max",
+            source: "test"
+        )
+        let d0 = cal.startOfDay(for: now)
+        let d1 = cal.date(byAdding: .day, value: -1, to: d0)!
+        let d2 = cal.date(byAdding: .day, value: -2, to: d0)!
+        let spikeSummary = AIUsageSummary(
+            generatedAt: now,
+            providers: [claude],
+            daily: [
+                AIDailyPoint(day: d0, provider: .claude, tokens: 500_000, output: 10_000, cost: 18.0),
+                AIDailyPoint(day: d1, provider: .claude, tokens: 100_000, output: 3_000, cost: 4.0),
+                AIDailyPoint(day: d2, provider: .claude, tokens: 100_000, output: 3_000, cost: 4.0),
+            ],
+            hourly: [],
+            projects: [],
+            sources: [],
+            scanSeconds: 0.1,
+            filesIndexed: 2
+        )
+        let stressedSys = SystemMonitorSnapshot(
+            cpuPercent: 92, loadAverage: (8.5, 6.2, 4.1), coreCount: 10,
+            memoryUsedBytes: 30_000_000_000, memoryTotalBytes: 32_000_000_000,
+            appMemoryBytes: 18_000_000_000, wiredBytes: 4_000_000_000, compressedBytes: 8_000_000_000,
+            swapUsedBytes: 8_000_000_000, swapTotalBytes: 10_000_000_000, pressure: .warning,
+            topApps: [AppResourceSample(name: "Xcode", cpuPercent: 45, memoryBytes: 9_000_000_000, processCount: 4, aiProvider: nil)],
+            aiApps: []
+        )
+        var lowDisk = healthyDisk
+        lowDisk.freeBytes = 12_000_000_000
+        let anomalies = LumenFacts.detectAnomalies(ai: spikeSummary, sys: stressedSys, disk: lowDisk, history: [])
+        let ids = Set(anomalies.map(\.id))
+        t.check(ids.contains("memory-pressure"), "detects memory pressure / high swap anomaly")
+        t.check(ids.contains("low-disk"), "detects low free disk anomaly")
+        t.check(ids.contains("limit-claude"), "detects 92% rate limit anomaly")
+        t.check(ids.contains("spend-spike-today"), "detects today AI spend spike anomaly")
+
+        let spike = LumenFacts.findSpendSpike(in: spikeSummary)
+        t.check(spike != nil && spike?.topProvider == .claude, "findSpendSpike detects 4.5x peak day on Claude")
+
+        let steadySummary = AIUsageSummary(
+            generatedAt: now,
+            providers: [claude],
+            daily: [
+                AIDailyPoint(day: d0, provider: .claude, tokens: 100_000, output: 3_000, cost: 5.0),
+                AIDailyPoint(day: d1, provider: .claude, tokens: 100_000, output: 3_000, cost: 5.5),
+            ],
+            hourly: [],
+            projects: [],
+            sources: [],
+            scanSeconds: 0.1,
+            filesIndexed: 2
+        )
+        t.check(LumenFacts.findSpendSpike(in: steadySummary) == nil, "findSpendSpike returns nil for steady spend")
+
+        let parsed = LumenFacts.parseGoalCleanupSelection(
+            "IDS: xcode-dd, fake-id, npm-cache\nNOTE: Frees 14.2 GB without touching Docker.",
+            validIDs: Set(["xcode-dd", "npm-cache", "docker"])
+        )
+        t.check(parsed.ids == ["xcode-dd", "npm-cache"], "parseGoalCleanupSelection filters out hallucinated IDs")
+        t.check(parsed.note.contains("Docker"), "parseGoalCleanupSelection preserves note")
+
+        t.check(LumenFacts.parseCommandFast("why is my mac slow?")?.action == .diagnoseSystem, "fast command routes slow query to diagnoseSystem")
+        t.check(LumenFacts.parseCommandFast("show safe caches")?.hogFilterRaw == "Safe Cache", "fast command routes safe caches filter")
+        t.check(LumenFacts.parseCommandFast("draft standup")?.action == .draftStandup, "fast command routes standup draft")
+        t.check(LumenFacts.parseCommandFast("what did i spend on claude?")?.isQuestion == true, "fast command marks spend question for Q&A")
+
+        let hog = FolderItem(
+            name: "Caches",
+            path: "/tmp/Caches",
+            bytes: 4_000_000_000,
+            category: .caches,
+            topChildren: [FolderChild(name: "CoreSimulator", path: "/tmp/Caches/CoreSimulator", bytes: 3_000_000_000, isDirectory: true)]
+        )
+        let folderPrompt = LumenFacts.folderExplainPrompt(item: hog)
+        t.check(folderPrompt.contains("CoreSimulator") && folderPrompt.contains("4.0 GB"), "folderExplainPrompt includes metadata and child names")
+
+        let ctx = LumenFacts.qaContext(ai: spikeSummary, sys: stressedSys, screenTimeToday: [], screenTimeWeek: [], disk: lowDisk, history: [])
+        t.check(ctx.count <= LumenFacts.maxQAContextChars && ctx.contains("Claude"), "qaContext stays within 4K-safe character budget")
     }
 }

@@ -16,6 +16,7 @@ struct MenuBarPopoverView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 SummaryTiles(state: state, onOpenDashboard: onOpenDashboard)
+                LocalPopoverInsightStrip(state: state)
                 AIPopoverSection { onOpenDashboard(.ai, nil) }
                 Divider()
                 diskSection

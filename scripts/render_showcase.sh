@@ -9,6 +9,10 @@ TARGET="arm64-apple-macos14.0"
 mkdir -p "$OUT_DIR"
 
 echo "==> Compiling app showcase renderer..."
+FM_FLAGS=()
+if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
+    FM_FLAGS=(-weak_framework FoundationModels)
+fi
 xcrun --sdk macosx swiftc \
     -target "$TARGET" \
     -sdk "$SDK_PATH" \
@@ -16,6 +20,7 @@ xcrun --sdk macosx swiftc \
     -framework SwiftUI \
     -framework AppKit \
     -framework Charts \
+    "${FM_FLAGS[@]}" \
     -lsqlite3 \
     -o "$OUT_DIR/render_app_showcase" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
@@ -26,8 +31,10 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/App/AIToolReaders.swift" \
     "$PROJECT_DIR/App/AIPricing.swift" \
     "$PROJECT_DIR/App/SystemMonitor.swift" \
+    "$PROJECT_DIR/App/LocalIntelligence.swift" \
     "$PROJECT_DIR/App/AIUsageView.swift" \
     "$PROJECT_DIR/App/ScreenTime.swift" \
+    "$PROJECT_DIR/App/LocalIntelligenceViews.swift" \
     "$PROJECT_DIR/scripts/DemoAI.swift" \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \

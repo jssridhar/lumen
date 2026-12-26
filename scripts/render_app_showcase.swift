@@ -387,6 +387,7 @@ struct AppShowcaseRenderer {
         AIUsageStore.shared.injectPreview(DemoAI.summary())
         DemoAI.injectSystem()
         DemoAI.injectScreenTime()
+        LocalIntelligence.shared.injectPreview(status: .unsupportedOS)
         for (tab, file, scheme) in [(DashboardTab.screenTime, "dashboard-screen-time-dark.png", ColorScheme.dark), (.screenTime, "dashboard-screen-time-light.png", .light),
                                     (.settings, "dashboard-settings-light.png", .light), (.settings, "dashboard-settings-dark.png", .dark)] {
             let st = AppState(snapshot: snap, history: hist)

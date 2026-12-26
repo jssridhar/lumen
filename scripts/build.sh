@@ -51,6 +51,10 @@ echo "==> Generating AppIcon.icns and PNG brand assets..."
 xcrun --sdk macosx swift "$PROJECT_DIR/scripts/make_icon.swift" "$BUILD_DIR/AppIcon.icns" --export-assets "$PROJECT_DIR/assets"
 
 echo "==> Compiling Lumen host app..."
+FM_FLAGS=()
+if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
+    FM_FLAGS=(-weak_framework FoundationModels)
+fi
 xcrun --sdk macosx swiftc \
     -target "$TARGET" \
     -sdk "$SDK_PATH" \
@@ -62,6 +66,7 @@ xcrun --sdk macosx swiftc \
     -framework WidgetKit \
     -framework ServiceManagement \
     -framework IOKit \
+    "${FM_FLAGS[@]}" \
     -lsqlite3 \
     -o "$BUILD_DIR/Lumen" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
@@ -73,8 +78,10 @@ xcrun --sdk macosx swiftc \
     "$PROJECT_DIR/App/AIToolReaders.swift" \
     "$PROJECT_DIR/App/AIPricing.swift" \
     "$PROJECT_DIR/App/SystemMonitor.swift" \
+    "$PROJECT_DIR/App/LocalIntelligence.swift" \
     "$PROJECT_DIR/App/AIUsageView.swift" \
     "$PROJECT_DIR/App/ScreenTime.swift" \
+    "$PROJECT_DIR/App/LocalIntelligenceViews.swift" \
     "$PROJECT_DIR/App/OnboardingView.swift" \
     "$PROJECT_DIR/App/MenuBarPopoverView.swift" \
     "$PROJECT_DIR/App/DashboardView.swift" \
