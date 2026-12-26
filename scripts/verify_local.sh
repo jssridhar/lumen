@@ -52,7 +52,8 @@ if [[ "$CLEAN_INSTALL" -eq 1 ]]; then
     defaults delete app.uselumen.lumen 2>/dev/null || true
     shopt -s nullglob
     for item in "$HOME/Library/Containers/app.uselumen.lumen"* "$HOME/Library/Group Containers/"*"app.uselumen.lumen"*; do
-        rm -rf "$item"
+        rm -rf "$item/Data/Library/Application Support" "$item/Data/Library/Caches" "$item/Data/Library/Preferences" 2>/dev/null || true
+        rm -rf "$item" 2>/dev/null || true
     done
     shopt -u nullglob
     echo "    Removed old app, widget registration, caches, preferences, and containers."
