@@ -69,6 +69,7 @@ final class AppState: ObservableObject {
     private var darwinToken: SharedStore.DarwinObserverToken?
     private var activeObserver: NSObjectProtocol?
     private var lastDeepScan: Date = .distantPast
+    private var fdaSettingsOpenedAt: Date? = nil
 
     /// Preview-only initializer used by `scripts/render_showcase.swift` (zero live disk I/O or timers).
     init(previewSnapshot: StorageSnapshot, previewHistory: [HistoryPoint], isDemoMode: Bool = true) {
@@ -94,10 +95,18 @@ final class AppState: ObservableObject {
         }
         self.isDumpMode = (dumpPath != nil)
 
-        let completed = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+        var completed = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+        let grantedNow = PermissionChecker.hasFullDiskAccess()
+        if UserDefaults.standard.bool(forKey: "reopenAfterFDAGrant") {
+            UserDefaults.standard.set(false, forKey: "reopenAfterFDAGrant")
+            if grantedNow && !completed {
+                completed = true
+                UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+            }
+        }
         self.hasCompletedOnboarding = completed
         self.shouldAutoOpenOnboarding = !completed && !noOnboardingArg && !self.isDumpMode
-        self.hasFullDiskAccess = PermissionChecker.hasFullDiskAccess()
+        self.hasFullDiskAccess = grantedNow
 
         let savedInterval = UserDefaults.standard.integer(forKey: "scanIntervalMinutes")
         self.scanIntervalMinutes = savedInterval > 0 ? savedInterval : 15
@@ -456,13 +465,22 @@ final class AppState: ObservableObject {
 
     func markTerminatingBySystem() {
         isTerminatingBySystem = true
-        if isDashboardOpen && !isExplicitQuit {
+        guard !isExplicitQuit else { return }
+        let recentFDA = fdaSettingsOpenedAt.map { Date().timeIntervalSince($0) < 600 } ?? false
+        if isDashboardOpen || recentFDA {
             UserDefaults.standard.set(true, forKey: "reopenDashboardAfterRestart")
             UserDefaults.standard.synchronize()
+        }
+        if recentFDA {
+            // Clear so applicationShouldTerminate + applicationWillTerminate spawn the watcher only once.
+            fdaSettingsOpenedAt = nil
+            launchRelaunchHelper(reopenDashboard: true, onlyIfNotRunning: true)
         }
     }
 
     func openFullDiskAccessSettings() {
+        fdaSettingsOpenedAt = Date()
+        UserDefaults.standard.set(true, forKey: "reopenAfterFDAGrant")
         UserDefaults.standard.set(true, forKey: "reopenDashboardAfterRestart")
         UserDefaults.standard.synchronize()
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
@@ -470,16 +488,43 @@ final class AppState: ObservableObject {
         }
     }
 
-    func restartApp(reopenDashboard: Bool = true) {
-        isExplicitQuit = true
-        UserDefaults.standard.set(reopenDashboard, forKey: "reopenDashboardAfterRestart")
-        UserDefaults.standard.synchronize()
-        let bundlePath = Bundle.main.bundleURL.path.replacingOccurrences(of: "'", with: "'\\''")
+    private func launchRelaunchHelper(reopenDashboard: Bool, onlyIfNotRunning: Bool) {
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let bundlePath = Bundle.main.bundleURL.path
+        let openArgs: [String] = reopenDashboard ? ["--args", "--open-dashboard"] : ["--args", "--no-onboarding"]
+        let script: String
+        if onlyIfNotRunning {
+            script = """
+            pid="$1"; app="$2"; shift 2
+            while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+            sleep 1.2
+            if ! /usr/bin/pgrep -x Lumen >/dev/null 2>&1; then
+                /usr/bin/open "$app" "$@"
+            fi
+            """
+        } else {
+            script = """
+            pid="$1"; app="$2"; shift 2
+            while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+            sleep 0.2
+            /usr/bin/open "$app" "$@"
+            """
+        }
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        let args = reopenDashboard ? " --args --no-onboarding --open-dashboard" : " --args --no-onboarding"
-        proc.arguments = ["-c", "sleep 0.4; /usr/bin/open -n '\(bundlePath)'\(args)"]
+        proc.arguments = ["-c", script, "sh", pid, bundlePath] + openArgs
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
         try? proc.run()
+    }
+
+    func restartApp(reopenDashboard: Bool = true) {
+        isExplicitQuit = true
+        fdaSettingsOpenedAt = nil
+        UserDefaults.standard.set(reopenDashboard, forKey: "reopenDashboardAfterRestart")
+        UserDefaults.standard.synchronize()
+        launchRelaunchHelper(reopenDashboard: reopenDashboard, onlyIfNotRunning: false)
         NSApp.terminate(nil)
     }
 
@@ -522,17 +567,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        let shouldReopenDash = CommandLine.arguments.contains("--open-dashboard")
+        let args = CommandLine.arguments
+        let isDump = args.contains("--dump-json")
+        let noOnboarding = args.contains("--no-onboarding")
+        let completedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+        let shouldReopenDash = args.contains("--open-dashboard")
             || UserDefaults.standard.bool(forKey: "reopenDashboardAfterRestart")
         if shouldReopenDash {
             UserDefaults.standard.set(false, forKey: "reopenDashboardAfterRestart")
             UserDefaults.standard.synchronize()
-            pendingOpenDashboard = true
-        } else if let state = appState, state.shouldAutoOpenOnboarding {
+            if !completedOnboarding && !noOnboarding && !PermissionChecker.hasFullDiskAccess() {
+                pendingOpenOnboarding = true
+            } else {
+                pendingOpenDashboard = true
+            }
+        } else if !completedOnboarding && !noOnboarding && !isDump {
             pendingOpenOnboarding = true
         }
         flushPendingWindows()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            self.flushPendingWindows()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             self.flushPendingWindows()
         }
     }

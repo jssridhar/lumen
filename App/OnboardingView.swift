@@ -74,9 +74,9 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     numbered(1, "Click **Open System Settings**.")
                     numbered(2, "Turn on **Lumen** in the list.")
-                    numbered(3, "Come back here. Lumen notices on its own.")
+                    numbered(3, "Click **Quit & Reopen** if macOS asks—Lumen reopens automatically.")
                 }
-                .frame(maxWidth: 320, alignment: .leading)
+                .frame(maxWidth: 340, alignment: .leading)
 
                 Button {
                     openSettings()
@@ -87,15 +87,23 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent)
 
                 if openedSettings {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text("Waiting for access…")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                        Button("Lumen isn't in the list?") { state.revealAppInFinder() }
-                            .buttonStyle(.link)
-                            .font(.system(size: 12))
-                            .help("Drag Lumen from Finder into the Full Disk Access list")
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text("Waiting for access…")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 12) {
+                            Button("Lumen isn't in the list?") { state.revealAppInFinder() }
+                                .buttonStyle(.link)
+                                .font(.system(size: 12))
+                                .help("Drag Lumen from Finder into the Full Disk Access list")
+                            Button("Relaunch Now") { state.restartApp(reopenDashboard: true) }
+                                .buttonStyle(.link)
+                                .font(.system(size: 12))
+                                .help("Relaunch Lumen to apply Full Disk Access if you clicked Later")
+                        }
                     }
                 }
             }
@@ -160,9 +168,7 @@ struct OnboardingView: View {
 
     private func openSettings() {
         openedSettings = true
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-            NSWorkspace.shared.open(url)
-        }
+        state.openFullDiskAccessSettings()
         poll?.invalidate()
         poll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { t in
             Task { @MainActor in
