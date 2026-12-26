@@ -1,0 +1,102 @@
+name: Monitor Site & Pricing
+
+on:
+  schedule:
+    - cron: '30 3 * * 1,4' # Mon & Thu 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Verify uselumen.app & Model Prices
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check live endpoints, CSP, and analytics beacon
+        run: |
+          set -euo pipefail
+          routes=(
+            "/"
+            "/tools"
+            "/privacy"
+            "/llms.txt"
+            "/sitemap.xml"
+            "/robots.txt"
+            "/install.sh"
+            "/download/Lumen.dmg"
+            "/download/Lumen.dmg.sha256"
+            "/assets/social-preview.jpg"
+          )
+          for path in "${routes[@]}"; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" "https://uselumen.app${path}")
+            echo "${path} -> HTTP ${code}"
+            if [[ "${code}" != "200" ]]; then
+              echo "::error::Expected HTTP 200 for https://uselumen.app${path}, got ${code}"
+              exit 1
+            fi
+          done
+
+          csp=$(curl -sSI "https://uselumen.app/" | tr -d '\r' | grep -i '^content-security-policy:' || true)
+          echo "CSP: ${csp}"
+          echo "${csp}" | grep -q "https://static.cloudflareinsights.com"
+          echo "${csp}" | grep -q "https://cloudflareinsights.com"
+
+          for page in "/" "/tools" "/privacy"; do
+            body=$(curl -sS "https://uselumen.app${page}")
+            if ! echo "${body}" | grep -q "static.cloudflareinsights.com/beacon.min.js"; then
+              echo "::error::Missing Cloudflare Web Analytics beacon on https://uselumen.app${page}"
+              exit 1
+            fi
+          done
+          echo "All endpoints, CSP headers, and analytics beacons verified."
+
+      - name: Verify Lumen.dmg SHA-256 checksum
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://uselumen.app/download/Lumen.dmg" -o /tmp/Lumen.dmg
+          curl -fsSL "https://uselumen.app/download/Lumen.dmg.sha256" -o /tmp/Lumen.dmg.sha256
+          (cd /tmp && sha256sum -c Lumen.dmg.sha256)
+          ls -lh /tmp/Lumen.dmg
+
+      - name: Check LiteLLM model pricing drift
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+
+          path = "Resources/model-prices.json"
+          before = json.load(open(path))["models"]
+          subprocess.check_call([sys.executable, "scripts/update_prices.py"])
+          after = json.load(open(path))["models"]
+
+          added = sorted(set(after) - set(before))
+          removed = sorted(set(before) - set(after))
+          changed = sorted(k for k in (set(before) & set(after)) if before[k] != after[k])
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          lines = [
+              "## LiteLLM Model Pricing Check",
+              f"- Bundled models: **{len(before)}**",
+              f"- Upstream models: **{len(after)}**",
+              f"- Added: **{len(added)}** | Repriced: **{len(changed)}** | Removed: **{len(removed)}**",
+          ]
+          if added:
+              lines.append("\n### Added (up to 20)")
+              lines.extend(f"- `{k}`" for k in added[:20])
+          if changed:
+              lines.append("\n### Repriced (up to 20)")
+              lines.extend(f"- `{k}`" for k in changed[:20])
+
+          text = "\n".join(lines) + "\n"
+          print(text)
+          if summary:
+              with open(summary, "a") as fh:
+                  fh.write(text)
+
+          if added or changed or removed:
+              print(f"::notice::Model price table drift detected: +{len(added)} added, {len(changed)} repriced, -{len(removed)} removed.")
+          PY
