@@ -10,9 +10,9 @@ Lumen is built with a strict local-first, zero-telemetry architecture.
 - There are no analytics SDKs, crash reporters or accounts. The WidgetKit extension has no network code.
 - Disk scanning uses local filesystem metadata calls (`opendir`, `readdir`, `lstat`) and `diskutil apfs list -plist`.
 ## AI & System Pages
-- To count tokens, Lumen reads the local logs written by Claude Code (`~/.claude*/projects`, Claude Cowork sessions), Codex (`~/.codex/sessions`), Antigravity (`~/.gemini/antigravity/conversations`), Kiro CLI (`~/.kiro/sessions/cli`) OpenCode (`~/.local/share/opencode/opencode.db`), and if installed Devin, Grok, Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code and Command Code (paths in the README). It keeps only timestamps, model names, project folder names and token counts. Prompts, code and responses are parsed in memory and never stored.
-- Those numbers are cached in `~/Library/Application Support/app.uselumen.lumen/ai-usage-cache.json`.
-- CPU, memory, swap and network throughput come from Mach host statistics and `sysctl`. Per-app CPU and memory come from `/bin/ps`, sampled only while the System page is open.
+- To count tokens, Lumen reads the local logs written by Claude Code (`~/.claude*/projects`, Claude Cowork sessions), Codex (`~/.codex/sessions`), Antigravity (`~/.gemini/antigravity/conversations`), Kiro CLI (`~/.kiro/sessions/cli`), OpenCode (`~/.local/share/opencode/opencode.db`), and if installed Devin, Grok, Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code and Command Code (paths in the README). It keeps only timestamps, model names, project folder names and token counts. Prompts, code and responses are parsed in memory and never stored.
+- Those numbers are stored in a local packed binary cache at `~/Library/Application Support/app.uselumen.lumen/ai-usage-cache.json` (no prompts, code or model responses are written).
+- CPU, memory, swap and network throughput come from Mach host statistics and `sysctl`. Per-app CPU and memory come from `/bin/ps`, sampled only while a view that shows them is open.
 - **Screen Time** records which app is in front every 15 seconds: the app's bundle ID and name, and seconds per day and per hour. No window titles, URLs, keystrokes or screenshots. It's stored in `~/Library/Application Support/app.uselumen.lumen/screen-time.json` for 30 days.
 
 ## Cloud Files Stay Untouched
@@ -29,4 +29,5 @@ Lumen is built with a strict local-first, zero-telemetry architecture.
 ## Verify It Yourself
 You can audit the entire codebase in seconds:
 - Check for network code: `grep -rn "URLSession" App/ Shared/ Widget/` (only `AIPricing.update()` should appear)
+- Check URLs in app source: `grep -rn "https://" App/ Shared/ Widget/` (only the LiteLLM price table URL and `https://uselumen.app` should appear)
 - Inspect entitlements after build: `codesign -d --entitlements :- /Applications/Lumen.app`

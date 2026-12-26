@@ -153,7 +153,7 @@ final class ScreenTimeTracker: ObservableObject {
         store.days[day, default: [:]][id, default: 0] += elapsed
         var slots = store.hours[day] ?? Array(repeating: 0, count: 24)
         if slots.count != 24 { slots = Array(repeating: 0, count: 24) }
-        slots[Calendar.current.component(.hour, from: now)] += elapsed
+        slots[Calendar.current.component(.hour, from: now)] = min(3600, slots[Calendar.current.component(.hour, from: now)] + elapsed)
         store.hours[day] = slots
         if store.names[id] == nil { store.names[id] = app.localizedName ?? id }
         unsaved += 1
@@ -163,7 +163,8 @@ final class ScreenTimeTracker: ObservableObject {
     private func save() {
         guard !isPreview else { return }
         unsaved = 0
-        let cutoff = Self.dayKey(Date().addingTimeInterval(-30 * 86_400))
+        let now = Date()
+        let cutoff = Self.dayKey(Calendar.current.date(byAdding: .day, value: -30, to: now) ?? now)
         store.days = store.days.filter { $0.key >= cutoff }
         store.hours = store.hours.filter { $0.key >= cutoff }
         let url = Self.fileURL
@@ -177,7 +178,7 @@ final class ScreenTimeTracker: ObservableObject {
         var status: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess,
               let dict = status?.takeRetainedValue() as? [String: Any] else { return false }
-        let n = (dict[kIOPMAssertPreventUserIdleDisplaySleep as String] as? Int) ?? 0
+        let n = ((dict[kIOPMAssertPreventUserIdleDisplaySleep as String] as? Int) ?? 0)
             + ((dict["NoDisplaySleepAssertion"] as? Int) ?? 0)
         return n > 0
     }
@@ -219,8 +220,11 @@ final class ScreenTimeTracker: ObservableObject {
 
     func usage(lastDays n: Int) -> [Usage] {
         var sum: [String: Double] = [:]
+        let cal = Calendar.current
+        let now = Date()
         for i in 0..<n {
-            for (id, s) in store.days[Self.dayKey(Date().addingTimeInterval(-Double(i) * 86_400))] ?? [:] where !store.ignored.contains(id) {
+            let day = cal.date(byAdding: .day, value: -i, to: now) ?? now
+            for (id, s) in store.days[Self.dayKey(day)] ?? [:] where !store.ignored.contains(id) {
                 sum[id, default: 0] += s
             }
         }
@@ -253,11 +257,13 @@ struct ScreenTimePage: View {
     @ObservedObject var tracker = ScreenTimeTracker.shared
 
     var body: some View {
-        let today = tracker.usage(on: Date())
+        let now = Date()
+        let cal = Calendar.current
+        let today = tracker.usage(on: now)
         let todayTotal = today.reduce(0) { $0 + $1.seconds }
         let week = tracker.usage(lastDays: 7)
         let days: [(Date, Double)] = (0..<7).reversed().map { i in
-            let d = Calendar.current.startOfDay(for: Date().addingTimeInterval(-Double(i) * 86_400))
+            let d = cal.startOfDay(for: cal.date(byAdding: .day, value: -i, to: now) ?? now)
             return (d, tracker.total(on: d))
         }
         let weekAvg = days.map(\.1).reduce(0, +) / Double(max(1, days.filter { $0.1 > 0 }.count))

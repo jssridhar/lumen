@@ -30,6 +30,8 @@ struct MenuBarPopoverView: View {
         }
         .frame(width: 360)
         .background(DPColors.popoverBackground(scheme))
+        .onAppear { SystemMonitor.shared.setMetricsViewerVisible(true) }
+        .onDisappear { SystemMonitor.shared.setMetricsViewerVisible(false) }
     }
 
     private var header: some View {

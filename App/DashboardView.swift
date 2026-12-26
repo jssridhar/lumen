@@ -122,6 +122,8 @@ struct DashboardView: View {
                 onRun: { state.executeInTerminal(req) }
             )
         }
+        .onAppear { SystemMonitor.shared.setMetricsViewerVisible(true) }
+        .onDisappear { SystemMonitor.shared.setMetricsViewerVisible(false) }
     }
 
     /// Sidebar rows draw their own selection (accent tint, like Finder) so it looks the same in

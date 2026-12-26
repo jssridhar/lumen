@@ -58,7 +58,8 @@ enum AIPricing {
         return [:]
     }
 
-    /// Finds a price for names like "claude-opus-5-6", "Claude Opus 5.5 (Medium)", "claude-opus-5.5", "gpt-6.3-astra".
+    /// Finds a price for names like "claude-opus-5-6", "Claude Opus 5.5 (Medium)", "claude-sonnet-4-5[1m]",
+    /// "openrouter/anthropic/claude-sonnet-4-5", "us.anthropic.claude-sonnet-4-5-20250929-v1:0", "x-ai/grok-4".
     static func price(for model: String) -> Price? {
         lock.lock()
         if let cached = _resolved[model] { lock.unlock(); return cached }
@@ -66,8 +67,25 @@ enum AIPricing {
         let t = table
         var base = model.lowercased()
         if let paren = base.firstIndex(of: "(") { base = String(base[..<paren]) }
+        if let bracket = base.firstIndex(of: "[") { base = String(base[..<bracket]) }
         base = base.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-")
+        if let slash = base.lastIndex(of: "/") {
+            base = String(base[base.index(after: slash)...])
+        }
+        let bedrockPrefixes = ["us.", "eu.", "ap.", "global.", "anthropic.", "amazon.", "meta."]
+        var stripped = true
+        while stripped {
+            stripped = false
+            for pfx in bedrockPrefixes where base.hasPrefix(pfx) {
+                base = String(base.dropFirst(pfx.count))
+                stripped = true
+                break
+            }
+        }
+        if let r = base.range(of: #"-v\d+:\d+$"#, options: .regularExpression) { base.removeSubrange(r) }
+        if let r = base.range(of: #":\d+$"#, options: .regularExpression) { base.removeSubrange(r) }
         if let r = base.range(of: #"-20\d{6}$"#, options: .regularExpression) { base.removeSubrange(r) }
+        if let r = base.range(of: #"-\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) { base.removeSubrange(r) }
         let candidates = [base, base.replacingOccurrences(of: ".", with: "-")]
         var found: Price?
         for c in candidates { if let p = t[c] { found = p; break } }
@@ -91,7 +109,7 @@ enum AIPricing {
 
     /// USD for one event. Returns nil when the model has no known price.
     static func cost(of e: AIUsageEvent, model: String) -> Double? {
-        if let usd = e.usd { return usd }
+        if let usd = e.usd, usd > 0 { return usd }
         guard let p = price(for: model) else { return e.c != nil ? 0 : nil }
         let cr = p.cacheRead ?? p.input * 0.1
         let cw = p.cacheWrite ?? p.input * 1.25
@@ -104,25 +122,38 @@ enum AIPricing {
 
     /// Downloads the latest LiteLLM table and stores a trimmed copy in Application Support.
     static func update() async throws -> Int {
-        let (data, response) = try await URLSession.shared.data(from: sourceURL)
+        let req = URLRequest(url: sourceURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        let (data, response) = try await URLSession.shared.data(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let src = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.badServerResponse)
         }
-        let providers: Set<String> = ["anthropic", "openai", "gemini", "vertex_ai-language-models", "xai", "deepseek", "mistral"]
+        let providers: Set<String> = ["anthropic", "openai", "gemini", "vertex_ai-language-models", "xai", "deepseek", "mistral", "dashscope"]
+        let prefixes = ["gemini/", "xai/", "deepseek/", "mistral/", "dashscope/"]
         var models: [String: [Any]] = [:]
-        for (raw, any) in src {
-            let name = raw.hasPrefix("gemini/") ? String(raw.dropFirst("gemini/".count)) : raw
-            if raw != name && models[name.lowercased()] != nil { continue }
-            guard !name.contains("/"), let v = any as? [String: Any],
-                  let mode = v["mode"] as? String, mode == "chat" || mode == "responses",
-                  let prov = v["litellm_provider"] as? String, providers.contains(prov),
-                  let i = (v["input_cost_per_token"] as? NSNumber)?.doubleValue, i > 0,
-                  let o = (v["output_cost_per_token"] as? NSNumber)?.doubleValue, o > 0 else { continue }
-            let cr = (v["cache_read_input_token_cost"] as? NSNumber)?.doubleValue
-            let cw = (v["cache_creation_input_token_cost"] as? NSNumber)?.doubleValue
-            let cw1 = (v["cache_creation_input_token_cost_above_1hr"] as? NSNumber)?.doubleValue
-            models[name.lowercased()] = [i * 1e6, o * 1e6, cr.map { $0 * 1e6 } ?? NSNull(), cw.map { $0 * 1e6 } ?? NSNull(), cw1.map { $0 * 1e6 } ?? NSNull()]
+        // Prefer unprefixed canonical entries over prefixed duplicates across two passes.
+        for pass in 0...1 {
+            for (raw, any) in src {
+                var name = raw
+                var hadPrefix = false
+                for pfx in prefixes where raw.hasPrefix(pfx) {
+                    name = String(raw.dropFirst(pfx.count))
+                    hadPrefix = true
+                    break
+                }
+                if (pass == 0 && hadPrefix) || (pass == 1 && !hadPrefix) { continue }
+                let key = name.lowercased()
+                if hadPrefix && models[key] != nil { continue }
+                guard !name.contains("/"), let v = any as? [String: Any],
+                      let mode = v["mode"] as? String, mode == "chat" || mode == "responses",
+                      let prov = v["litellm_provider"] as? String, providers.contains(prov),
+                      let i = (v["input_cost_per_token"] as? NSNumber)?.doubleValue, i > 0,
+                      let o = (v["output_cost_per_token"] as? NSNumber)?.doubleValue, o > 0 else { continue }
+                let cr = (v["cache_read_input_token_cost"] as? NSNumber)?.doubleValue
+                let cw = (v["cache_creation_input_token_cost"] as? NSNumber)?.doubleValue
+                let cw1 = (v["cache_creation_input_token_cost_above_1hr"] as? NSNumber)?.doubleValue
+                models[key] = [i * 1e6, o * 1e6, cr.map { $0 * 1e6 } ?? NSNull(), cw.map { $0 * 1e6 } ?? NSNull(), cw1.map { $0 * 1e6 } ?? NSNull()]
+            }
         }
         guard models.count > 20 else { throw URLError(.cannotParseResponse) }
         let out: [String: Any] = ["source": sourceURL.absoluteString, "perMillion": ["input", "output", "cacheRead", "cacheWrite", "cacheWrite1h"], "models": models]

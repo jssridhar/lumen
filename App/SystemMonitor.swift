@@ -72,9 +72,11 @@ final class SystemMonitor: ObservableObject {
     private var procTimer: Timer?
     private var prevTicks: (busy: UInt64, total: UInt64)?
     private var prevNet: (time: TimeInterval, counters: [String: (rx: UInt64, tx: UInt64)])?
+    private var metricsViewers = 0
     private var processViewers = 0
     private var isSamplingProcesses = false
     private var isPreview = false
+    private var lastIPCheck: TimeInterval = -.infinity
 
     private init() {}
 
@@ -96,11 +98,31 @@ final class SystemMonitor: ObservableObject {
     }
 
     func start() {
-        guard timer == nil else { return }
+        guard timer == nil, !isPreview else { return }
         sample()
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        scheduleMetricsTimer()
+    }
+
+    /// Call from onAppear/onDisappear of dashboard/popover views so background polling drops 4x.
+    func setMetricsViewerVisible(_ visible: Bool) {
+        guard !isPreview else { return }
+        let wasActive = metricsViewers > 0
+        metricsViewers = max(0, metricsViewers + (visible ? 1 : -1))
+        let isActive = metricsViewers > 0
+        if wasActive != isActive, timer != nil {
+            if isActive { sample() }
+            scheduleMetricsTimer()
+        }
+    }
+
+    private func scheduleMetricsTimer() {
+        timer?.invalidate()
+        let interval: TimeInterval = metricsViewers > 0 ? 3 : 12
+        let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sample() }
         }
+        t.tolerance = metricsViewers > 0 ? 0.5 : 2.0
+        timer = t
     }
 
     /// Call from onAppear/onDisappear of views that show per-app numbers.
@@ -112,9 +134,17 @@ final class SystemMonitor: ObservableObject {
             procTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.sampleProcesses() }
             }
+            procTimer?.tolerance = 1.0
         } else if processViewers == 0 {
             procTimer?.invalidate()
             procTimer = nil
+        }
+    }
+
+    private func appendHistory(_ target: inout [Double], _ value: Double) {
+        target.append(value)
+        if target.count > Self.historyLength {
+            target.removeFirst(target.count - Self.historyLength)
         }
     }
 
@@ -126,7 +156,7 @@ final class SystemMonitor: ObservableObject {
                 let busy = Double(ticks.busy &- prev.busy)
                 let total = Double(ticks.total &- prev.total)
                 cpuPercent = min(100, max(0, busy / total * 100))
-                cpuHistory = Array((cpuHistory + [cpuPercent]).suffix(Self.historyLength))
+                appendHistory(&cpuHistory, cpuPercent)
             }
             prevTicks = ticks
         }
@@ -136,7 +166,7 @@ final class SystemMonitor: ObservableObject {
             compressedBytes = vm.compressed
             cachedFilesBytes = vm.cached
             memoryUsedBytes = vm.app + vm.wired + vm.compressed
-            memoryHistory = Array((memoryHistory + [memoryUsedFraction * 100]).suffix(Self.historyLength))
+            appendHistory(&memoryHistory, memoryUsedFraction * 100)
         }
         var swap = xsw_usage()
         var size = MemoryLayout<xsw_usage>.size
@@ -176,11 +206,15 @@ final class SystemMonitor: ObservableObject {
             }
             netDownBytesPerSec = Double(down) / dt
             netUpBytesPerSec = Double(up) / dt
-            netDownHistory = Array((netDownHistory + [netDownBytesPerSec]).suffix(Self.historyLength))
-            netUpHistory = Array((netUpHistory + [netUpBytesPerSec]).suffix(Self.historyLength))
+            appendHistory(&netDownHistory, netDownBytesPerSec)
+            appendHistory(&netUpHistory, netUpBytesPerSec)
             if let name = busiest?.0, (busiest?.1 ?? 0) > 0 || netInterface == nil {
+                let interfaceChanged = netInterface != name
                 netInterface = name
-                netAddress = Self.ipv4Address(for: name)
+                if interfaceChanged || now - lastIPCheck >= 60 {
+                    netAddress = Self.ipv4Address(for: name)
+                    lastIPCheck = now
+                }
             }
         }
         prevNet = (now, counters)
@@ -250,6 +284,12 @@ final class SystemMonitor: ObservableObject {
         return (user + system + nice, user + system + idle + nice)
     }
 
+    private nonisolated static let vmPageSize: Int64 = {
+        var pageSize: vm_size_t = 0
+        host_page_size(mach_host_self(), &pageSize)
+        return Int64(pageSize)
+    }()
+
     /// Matches Activity Monitor: Memory Used = App Memory + Wired + Compressed.
     private nonisolated static func readVM() -> (app: Int64, wired: Int64, compressed: Int64, cached: Int64)? {
         var stats = vm_statistics64_data_t()
@@ -260,9 +300,7 @@ final class SystemMonitor: ObservableObject {
             }
         }
         guard kr == KERN_SUCCESS else { return nil }
-        var pageSize: vm_size_t = 0
-        host_page_size(mach_host_self(), &pageSize)
-        let page = Int64(pageSize)
+        let page = vmPageSize
         let app = (Int64(stats.internal_page_count) - Int64(stats.purgeable_count)) * page
         let cached = (Int64(stats.external_page_count) + Int64(stats.purgeable_count)) * page
         return (max(0, app), Int64(stats.wire_count) * page, Int64(stats.compressor_page_count) * page, cached)
@@ -308,6 +346,8 @@ final class SystemMonitor: ObservableObject {
             g.cpuPercent += cpu
             g.memoryBytes += rssKB * 1024
             g.processCount += 1
+            if g.aiProvider == nil { g.aiProvider = aiProvider(for: path) }
+            if g.bundlePath == nil { g.bundlePath = bundlePath(for: path) }
             groups[name] = g
         }
         return groups.values.sorted { $0.memoryBytes > $1.memoryBytes }
@@ -333,14 +373,39 @@ final class SystemMonitor: ObservableObject {
 
     private nonisolated static func aiProvider(for path: String) -> AIProvider? {
         let p = path.lowercased()
-        if p.contains("/claude.app/") || p.contains("/claude-3p") || p.contains("/claude/versions/") || p.hasSuffix("/claude") {
+        let last = (p as NSString).lastPathComponent
+        if p.contains("/claude.app/") || p.contains("/claude-3p") || p.contains("/claude/versions/") || last == "claude" {
             return .claude
         }
-        if p.contains("/codex.app/") || p.contains("/chatgpt.app/") || p.hasSuffix("/codex") || p.contains("/codex/") {
+        if p.contains("/codex.app/") || p.contains("/chatgpt.app/") || last == "codex" || p.contains("/codex/") {
             return .codex
         }
         if p.contains("/antigravity") {
             return .antigravity
+        }
+        if p.contains("/kiro.app/") || p.contains("/kiro/") || last == "kiro" || last == "kiro-cli" {
+            return .kiro
+        }
+        if p.contains("/opencode") || last == "opencode" {
+            return .opencode
+        }
+        if p.contains("/devin.app/") || p.contains("/windsurf.app/") || p.contains("/devin/") || last == "devin" {
+            return .devin
+        }
+        if p.contains("/grok/") || last == "grok" {
+            return .grok
+        }
+        if p.contains("/copilot/") || last == "copilot" {
+            return .copilot
+        }
+        if p.contains("/gemini-cli") || last == "gemini" {
+            return .gemini
+        }
+        if p.contains("/qwen-code") || last == "qwen" {
+            return .qwen
+        }
+        if p.contains("/commandcode") || p.contains("/command-code") || last == "commandcode" {
+            return .commandCode
         }
         return nil
     }

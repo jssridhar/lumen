@@ -50,11 +50,19 @@ enum PermissionChecker {
         return false
     }
 
-    /// Folders macOS asks about one by one (Desktop, Documents, Downloads, Photos, Music, Movies).
+    /// Folders protected by macOS privacy (TCC).
     /// Lumen only opens them once Full Disk Access is on, which covers all of them, so no per-folder prompts appear.
     static func isPrivacyProtected(_ path: String) -> Bool {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        for name in ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Library/Mobile Documents", "Library/CloudStorage"] {
+        let protected = [
+            "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", ".Trash",
+            "Library/Mobile Documents", "Library/CloudStorage",
+            "Library/Mail", "Library/Messages", "Library/Safari", "Library/HomeKit",
+            "Library/Calendars", "Library/Reminders", "Library/Contacts", "Library/Cookies",
+            "Library/Application Support/MobileSync", "Library/Application Support/AddressBook",
+            "Library/Application Support/CallHistoryDB", "Library/Application Support/com.apple.TCC",
+        ]
+        for name in protected {
             let root = "\(home)/\(name)"
             if path == root || path.hasPrefix(root + "/") { return true }
         }
@@ -691,6 +699,7 @@ enum DiskScanner {
         // 13. Trash (only readable with Full Disk Access)
         jobs.append(ScanJob(label: "Trash") {
             var res = BucketResult()
+            guard hasFDA else { return res }
             if PermissionChecker.canReadDirectory("\(home)/.Trash"),
                let n = walkTree("\(home)/.Trash", baseCategory: .system, smartClassify: false, ctx: ctx, res: &res) {
                 res.trashBytes += n.totalBytes

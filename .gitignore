@@ -30,3 +30,6 @@ history.json
 
 # Built DMG is uploaded with the site, not committed
 website/download/
+
+# Cloudflare Wrangler local cache
+.wrangler/

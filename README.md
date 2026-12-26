@@ -75,7 +75,7 @@ The first AI index of 30 days of logs takes about a minute. After that Lumen ref
 | Cline, Roo Code, Kilo Code | `globalStorage/<extension>/tasks/*/ui_messages.json` in VS Code, Cursor, Windsurf and others; `~/.local/share/kilo/kilo.db` | Cost reported by the extension |
 | Command Code | `~/.commandcode/projects/*/*.jsonl` | Cost reported by the tool |
 
-ChatGPT, claude.ai, Claude Desktop chat, Cursor, Devin and other cloud-run agents don't keep token counts on your Mac, so Lumen can't count them.
+ChatGPT, claude.ai, Claude Desktop chat, Cursor and cloud-only web agents don't keep token counts on your Mac, so Lumen can't count them.
 
 **Cost estimates** use public API list prices from [LiteLLM's price table](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json), bundled in the app. They show what the same tokens would cost pay-as-you-go. Subscriptions cost less. Models without a public price are listed as unpriced instead of guessed.
 
@@ -101,7 +101,7 @@ ChatGPT, claude.ai, Claude Desktop chat, Cursor, Devin and other cloud-run agent
 curl -fsSL https://uselumen.app/install.sh | bash
 ```
 
-Or download [Lumen.dmg](https://uselumen.app/download/Lumen.dmg), drag Lumen to Applications, and the first time run:
+Or download [Lumen.dmg](https://uselumen.app/download/Lumen.dmg) (checksum at [Lumen.dmg.sha256](https://uselumen.app/download/Lumen.dmg.sha256)), drag Lumen to Applications, and the first time run:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Lumen.app
@@ -131,6 +131,7 @@ Lumen indexes the last 30 days of logs once (about a minute for several GB of tr
 - Usage events are stored as packed 88-byte records in a binary cache, loaded with a single copy.
 - Claude transcripts only grow, so Lumen parses only the bytes added since the last pass.
 - Lines that aren't model calls are skipped with a byte search instead of a JSON parse.
+- System metrics sample every 3 seconds while a view is open and relax to every 12 seconds in the background.
 - Freed memory is returned to macOS after each scan.
 
 Typical footprint is around 40 MB.
@@ -146,7 +147,9 @@ App/        Menu bar app: LumenApp, dashboard, AI usage scanner, pricing, system
 Shared/     Models, design system and storage shared with the widget
 Widget/     WidgetKit extension
 Resources/  Info.plists, entitlements, bundled model prices
+Tests/      Standalone Swift accuracy tests (run automatically in CI)
 scripts/    build.sh, package_dmg.sh, update_prices.py, screenshot renderers
+packaging/  Homebrew cask template
 website/    uselumen.app (static, Cloudflare Pages)
 ```
 

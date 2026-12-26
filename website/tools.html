@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supported AI Tools · Lumen</title>
+  <meta name="description" content="Exact local log paths and tracking details for all 15 AI coding tools supported by Lumen on macOS: Claude Code, Claude Cowork, Codex, Antigravity, Kiro CLI, OpenCode, Devin, Grok CLI, Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code, and Command Code.">
+  <link rel="canonical" href="https://uselumen.app/tools">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/app-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Lumen">
+  <meta property="og:url" content="https://uselumen.app/tools">
+  <meta property="og:title" content="Supported AI Tools · Lumen">
+  <meta property="og:description" content="Every local AI coding tool Lumen tracks on macOS, its exact log path, and how cost and speed are calculated.">
+  <meta property="og:image" content="https://uselumen.app/assets/social-preview.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/main.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "name": "Supported AI Tools · Lumen",
+        "url": "https://uselumen.app/tools",
+        "description": "Compatibility matrix of all 15 AI coding tools tracked locally by Lumen on macOS."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Why aren't ChatGPT, claude.ai, or Cursor counted?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Those tools do not store token counts locally on your Mac. Lumen only reads files saved on disk and never intercepts network traffic or uses browser cookies."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Lumen calculate API cost?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "When a tool writes its own USD cost (OpenCode, Grok CLI, Cline/Roo/Kilo, Command Code), Lumen uses it. Otherwise it multiplies input, cache read, cache write (including Anthropic 1-hour cache writes), and output tokens by public API rates from LiteLLM's price table."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header is-scrolled">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Lumen home">
+        <img src="/assets/logo.svg" alt="" width="28" height="28">
+        <span>Lumen</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/#ai">AI usage</a>
+        <a href="/#mac">Your Mac</a>
+        <a href="/tools" aria-current="page">Tools</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/#faq">FAQ</a>
+      </nav>
+      <a class="btn btn--small" href="/#install">Get Lumen</a>
+    </div>
+  </header>
+
+  <main id="main" class="doc-main">
+    <section class="doc-hero">
+      <h1>Supported AI tools.</h1>
+      <p>Lumen reads the session logs and local SQLite databases these 15 coding tools already write on your Mac. Tools you don't use stay hidden.</p>
+      <p class="doc-meta">Updated December 26, 2026 &middot; Lumen v1.1.0 &middot; 349 bundled model prices</p>
+    </section>
+
+    <section class="doc-section" aria-labelledby="matrix-title">
+      <h2 id="matrix-title">Compatibility matrix</h2>
+      <div class="table-wrap">
+        <table class="doc-table">
+          <caption>Local log locations and metrics measured per AI coding tool</caption>
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Local path read</th>
+              <th scope="col">Cost source</th>
+              <th scope="col">Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Claude Code</td>
+              <td><code>~/.claude*/projects/**/*.jsonl</code><br><code>~/.config/claude/projects/**/*.jsonl</code></td>
+              <td>LiteLLM API rates</td>
+              <td>CLI and Desktop Code tab. Incremental byte-offset resume; each <code>CLAUDE_CONFIG_DIR</code> appears separately. Handles 1-hour cache writes.</td>
+            </tr>
+            <tr>
+              <td>Claude Cowork</td>
+              <td><code>~/Library/Application Support/Claude*/local-agent-mode-sessions</code></td>
+              <td>LiteLLM API rates</td>
+              <td>Reads nested <code>.claude/projects/*.jsonl</code> transcripts inside Cowork sessions.</td>
+            </tr>
+            <tr>
+              <td>Codex</td>
+              <td><code>$CODEX_HOME/sessions</code><br><code>$CODEX_HOME/archived_sessions</code></td>
+              <td>LiteLLM API rates</td>
+              <td>Supports per-response records and legacy cumulative logs (including resets). Includes 5-hour and weekly rate limits with reset times.</td>
+            </tr>
+            <tr>
+              <td>Antigravity</td>
+              <td><code>~/.gemini/antigravity/conversations/*.db</code><br><code>~/.gemini/antigravity-ide/conversations/*.db</code></td>
+              <td>LiteLLM API rates (when model ID is mapped)</td>
+              <td>Read-only SQLite + protobuf metadata parser, including active <code>-wal</code> writes. Deduplicates forked steps by response ID.</td>
+            </tr>
+            <tr>
+              <td>Kiro CLI</td>
+              <td><code>~/.kiro/sessions/cli/*.json</code></td>
+              <td>Tool credits &times; $0.02</td>
+              <td>Tracks credits and request counts per user turn.</td>
+            </tr>
+            <tr>
+              <td>OpenCode</td>
+              <td><code>~/.local/share/opencode/opencode.db</code></td>
+              <td>Tool USD (fallback: LiteLLM)</td>
+              <td>Read-only SQLite with <code>-wal</code> tracking. Includes reasoning output tokens and duration.</td>
+            </tr>
+            <tr>
+              <td>Devin CLI &amp; Desktop</td>
+              <td><code>$XDG_DATA_HOME/devin/cli/sessions.db</code><br><code>$XDG_DATA_HOME/devin/cli/cli_sessions.db</code></td>
+              <td>LiteLLM API rates</td>
+              <td>Read-only SQLite filtered to the last 30 days. Includes measured generation time per request.</td>
+            </tr>
+            <tr>
+              <td>Grok Build CLI</td>
+              <td><code>$GROK_HOME/sessions/*/*/updates.jsonl</code></td>
+              <td>Exact <code>costUsdTicks</code> (fallback: LiteLLM)</td>
+              <td>One record per model per turn from <code>turn_completed</code> events, with duration and call counts.</td>
+            </tr>
+            <tr>
+              <td>GitHub Copilot CLI</td>
+              <td><code>~/.copilot/session-store.db</code></td>
+              <td>LiteLLM API rates</td>
+              <td>Read-only SQLite filtered to the last 30 days. Tracks cached tokens and duration.</td>
+            </tr>
+            <tr>
+              <td>Gemini CLI</td>
+              <td><code>$GEMINI_CLI_HOME/.gemini/tmp/*/chats/session-*.jsonl</code></td>
+              <td>LiteLLM API rates</td>
+              <td>Supports legacy <code>.json</code> and streaming <code>.jsonl</code> with partial <code>$patch</code> merging. Counts thinking tokens in output.</td>
+            </tr>
+            <tr>
+              <td>Qwen Code</td>
+              <td><code>~/.qwen/projects/*/chats/*.jsonl</code></td>
+              <td>LiteLLM API rates</td>
+              <td>Separates cached prompt tokens and counts thinking tokens in output. Bundled Qwen/DashScope prices included.</td>
+            </tr>
+            <tr>
+              <td>Cline</td>
+              <td><code>globalStorage/saoudrizwan.claude-dev/tasks/*/ui_messages.json</code></td>
+              <td>Tool USD (fallback: LiteLLM)</td>
+              <td>Scanned across VS Code, Insiders, Cursor, Windsurf, VSCodium, Kiro, Devin, Trae, and Positron.</td>
+            </tr>
+            <tr>
+              <td>Roo Code</td>
+              <td><code>globalStorage/rooveterinaryinc.roo-cline/tasks/*/ui_messages.json</code></td>
+              <td>Tool USD (fallback: LiteLLM)</td>
+              <td>Handles both OpenAI-style (cache-inclusive) and Anthropic-style (cache-exclusive) input counts.</td>
+            </tr>
+            <tr>
+              <td>Kilo Code</td>
+              <td><code>globalStorage/kilocode.kilo-code/tasks/*/ui_messages.json</code><br><code>$XDG_DATA_HOME/kilo/kilo.db</code></td>
+              <td>Tool USD (fallback: LiteLLM)</td>
+              <td>Supports both extension task logs and newer OpenCode-style SQLite stores.</td>
+            </tr>
+            <tr>
+              <td>Command Code</td>
+              <td><code>~/.commandcode/projects/*/*.jsonl</code></td>
+              <td>Tool USD (fallback: LiteLLM)</td>
+              <td>Skips <code>.checkpoints.jsonl</code> and <code>.prompts.jsonl</code> sidecars.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="methodology-title">
+      <h2 id="methodology-title">How cost and speed are calculated</h2>
+      <ul class="doc-list">
+        <li><strong>Uncached vs. cached tokens:</strong> Lumen normalizes every tool to uncached input, cache read, cache write, and output tokens (including reasoning/thinking tokens where logged).</li>
+        <li><strong>API cost estimates:</strong> If a tool logs a positive USD cost, Lumen uses it directly. If the tool reports zero or omits cost, Lumen matches the model ID (stripping provider prefixes, Bedrock region/version tags, context suffixes like <code>[1m]</code>, and date suffixes) against LiteLLM's public price list.</li>
+        <li><strong>Anthropic 1-hour cache writes:</strong> When <code>ephemeral_1h_input_tokens</code> is present, those tokens are priced at the 1-hour write rate rather than the 5-minute write rate.</li>
+        <li><strong>Tokens per second:</strong> Computed as output tokens divided by measured request duration (between 0.3 s and 900 s), shown for the last call, 24 hours, and 7 days.</li>
+        <li><strong>Unpriced models:</strong> Models without a public price appear in token totals and are labeled unpriced instead of guessed.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section" aria-labelledby="unsupported-title">
+      <h2 id="unsupported-title">Not counted</h2>
+      <p>ChatGPT, claude.ai, Claude Desktop chat, Cursor, and web-only coding agents do not save token counts on your Mac. Because Lumen only reads local files and never intercepts network traffic or uses browser cookies, it cannot count those tools.</p>
+    </section>
+
+    <div class="doc-cta">
+      <a class="btn" href="/#install">Get Lumen</a>
+      <a href="/privacy">Privacy &amp; security details &rarr;</a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="brand brand--footer" href="/" aria-label="Lumen home">
+        <img src="/assets/logo.svg" alt="" width="22" height="22" loading="lazy">
+        <span>Lumen</span>
+      </a>
+      <nav aria-label="Footer">
+        <a href="/tools">Tools</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/#faq">FAQ</a>
+        <a href="/#install">Install</a>
+        <a href="/download/Lumen.dmg" download>Download</a>
+      </nav>
+      <p>© 2026 Lumen. Made for macOS.</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    name: Build Lumen (arm64)
+    name: Build & Test Lumen (arm64)
     runs-on: macos-15
 
     steps:
@@ -21,16 +21,67 @@ jobs:
           xcodebuild -version
           swiftc --version
 
-      - name: Privacy & zero-network guard
+      - name: Privacy & audited-network guard
         run: |
+          echo "Checking .wrangler is never tracked..."
+          ! git ls-files .wrangler | grep -q .
+
           echo "Checking for hardcoded home paths..."
-          ! grep -rnE "/Users/[a-zA-Z0-9._-]+/" App/ Shared/ Widget/ Resources/ scripts/ README.md PRIVACY.md
+          ! grep -rnE "/Users/[a-zA-Z0-9._-]+/" App/ Shared/ Widget/ Resources/ scripts/ Tests/ README.md PRIVACY.md website/
+
           echo "Checking for hardcoded Apple Team IDs..."
           ! grep -rnE "[A-Z0-9]{10}\.[a-z]+\.[a-z]+" Shared/ Resources/ scripts/
+
           echo "Checking for email addresses in source..."
-          ! (grep -rnE "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}" App/ Shared/ Widget/ Resources/ scripts/ | grep -vE "@[0-9]x\.png")
-          echo "Checking for network APIs..."
-          ! grep -rnE "URLSession|http://|https://" App/ Shared/ Widget/
+          ! (grep -rnE "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}" App/ Shared/ Widget/ Resources/ scripts/ Tests/ | grep -vE "@[0-9]x\.png")
+
+          echo "Auditing URLSession usage (allowed only in App/AIPricing.swift)..."
+          ! grep -rn "URLSession" Shared/ Widget/
+          BAD_URLSESSION="$(grep -rn "URLSession" App/ | grep -v '^App/AIPricing\.swift:' || true)"
+          if [[ -n "$BAD_URLSESSION" ]]; then
+            echo "Unexpected URLSession usage:"
+            echo "$BAD_URLSESSION"
+            exit 1
+          fi
+
+          echo "Auditing HTTP URLs (must be zero in App/ Shared/ Widget/)..."
+          ! grep -rn "http://" App/ Shared/ Widget/
+
+          echo "Auditing HTTPS URLs (strict allowlist)..."
+          BAD_HTTPS="$(grep -rn "https://" App/ Shared/ Widget/ \
+            | grep -v '^App/AIPricing\.swift:[0-9]*:.*https://raw\.githubusercontent\.com/BerriAI/litellm/main/model_prices_and_context_window\.json' \
+            | grep -v '^App/DashboardView\.swift:[0-9]*:.*https://uselumen\.app' || true)"
+          if [[ -n "$BAD_HTTPS" ]]; then
+            echo "Unexpected HTTPS URL in app code:"
+            echo "$BAD_HTTPS"
+            exit 1
+          fi
+
+      - name: Run accuracy unit tests
+        run: |
+          mkdir -p build
+          SDK_PATH="$(xcrun --show-sdk-path --sdk macosx)"
+          xcrun --sdk macosx swiftc \
+            -target arm64-apple-macos14.0 \
+            -sdk "$SDK_PATH" \
+            -parse-as-library \
+            -framework SwiftUI \
+            -framework AppKit \
+            -framework Charts \
+            -framework IOKit \
+            -lsqlite3 \
+            -o build/LumenAccuracyTests \
+            Shared/StorageModels.swift \
+            Shared/SharedStore.swift \
+            Shared/DesignSystem.swift \
+            App/AIPricing.swift \
+            App/AIUsageScanner.swift \
+            App/AIToolReaders.swift \
+            App/ScreenTime.swift \
+            App/DiskScanner.swift \
+            App/SystemMonitor.swift \
+            Tests/LumenAccuracyTests.swift
+          ./build/LumenAccuracyTests
 
       - name: Build Lumen.app + WidgetKit extension (ad-hoc signed)
         run: |

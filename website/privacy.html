@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy &amp; Security · Lumen</title>
+  <meta name="description" content="How Lumen keeps your data local on macOS: zero accounts, zero telemetry, read-only scanning, Full Disk Access gating, cloud-stub safety, and one optional price-list fetch.">
+  <link rel="canonical" href="https://uselumen.app/privacy">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/app-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Lumen">
+  <meta property="og:url" content="https://uselumen.app/privacy">
+  <meta property="og:title" content="Privacy &amp; Security · Lumen">
+  <meta property="og:description" content="Local-first, zero-telemetry architecture for Lumen on macOS.">
+  <meta property="og:image" content="https://uselumen.app/assets/social-preview.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/main.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Privacy & Security · Lumen",
+    "url": "https://uselumen.app/privacy",
+    "description": "Local-first privacy policy and security architecture for the Lumen macOS app."
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header is-scrolled">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Lumen home">
+        <img src="/assets/logo.svg" alt="" width="28" height="28">
+        <span>Lumen</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/#ai">AI usage</a>
+        <a href="/#mac">Your Mac</a>
+        <a href="/tools">Tools</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+        <a href="/#faq">FAQ</a>
+      </nav>
+      <a class="btn btn--small" href="/#install">Get Lumen</a>
+    </div>
+  </header>
+
+  <main id="main" class="doc-main">
+    <section class="doc-hero">
+      <h1>Privacy &amp; security.</h1>
+      <p>Lumen has no account, no analytics SDK, no crash reporter, and no backend receiving your data. Everything stays on your Mac.</p>
+      <p class="doc-meta">Updated December 26, 2026 &middot; Applies to Lumen for macOS</p>
+    </section>
+
+    <section class="doc-section" aria-labelledby="collect-title">
+      <h2 id="collect-title">What leaves your Mac</h2>
+      <p>Nothing about you, your files, your prompts, or your usage is ever transmitted.</p>
+      <ul class="doc-list">
+        <li><strong>One optional request:</strong> clicking <strong>Update Prices</strong> downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">LiteLLM's public model price list</a> from GitHub. No usage data is attached.</li>
+        <li><strong>No background calls:</strong> Lumen does not phone home on launch, refresh, or quit. The Desktop Widget extension contains no network code.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section" aria-labelledby="read-title">
+      <h2 id="read-title">What Lumen reads and stores locally</h2>
+      <ul class="doc-list">
+        <li><strong>AI usage logs:</strong> reads the local logs listed on the <a href="/tools">supported tools page</a>. Prompts, code, and model responses are parsed in memory and discarded. Only timestamps, model names, project folder names, and token/cost totals are kept in <code>~/Library/Application Support/app.uselumen.lumen/ai-usage-cache.json</code> (a local packed binary cache).</li>
+        <li><strong>System metrics:</strong> CPU, memory, swap, and network throughput come from Mach host statistics and <code>sysctl</code>. Per-app memory and CPU come from <code>/bin/ps</code> only while a view showing them is open.</li>
+        <li><strong>Screen Time:</strong> samples the frontmost app bundle ID and name every 15 seconds, storing daily and hourly totals for 30 days in <code>~/Library/Application Support/app.uselumen.lumen/screen-time.json</code>. Window titles, URLs, keystrokes, and screenshots are never captured.</li>
+        <li><strong>Disk snapshots:</strong> stored inside the local App Group container so the Desktop Widget and menu bar app can share free-space trends offline.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section" aria-labelledby="fda-title">
+      <h2 id="fda-title">Permissions and cloud files</h2>
+      <ul class="doc-list">
+        <li><strong>No per-folder prompt storm:</strong> on a new Mac, Lumen waits until onboarding finishes before scanning disk usage and skips Desktop, Documents, Downloads, Pictures, Movies, Music, Trash, Mail, Safari, Messages, and cloud mounts unless Full Disk Access is turned on.</li>
+        <li><strong>Cloud files stay untouched:</strong> <code>~/Library/CloudStorage</code>, <code>~/Library/Mobile Documents</code>, and files flagged <code>SF_DATALESS</code> are skipped so cloud-only files are never downloaded or hydrated.</li>
+        <li><strong>Read-only by design:</strong> Lumen never deletes, moves, or modifies your files automatically. Quick Wins commands always show in a confirmation dialog before opening Terminal.app.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section" aria-labelledby="verify-title">
+      <h2 id="verify-title">Verify downloads</h2>
+      <p>Check the SHA-256 digest of any downloaded DMG against <a href="/download/Lumen.dmg.sha256">Lumen.dmg.sha256</a>:</p>
+      <pre class="doc-code"><code>shasum -a 256 Lumen.dmg</code></pre>
+      <p>Or inspect the install script directly at <a href="/install.sh">uselumen.app/install.sh</a> before running it.</p>
+    </section>
+
+    <section class="doc-section" aria-labelledby="uninstall-title">
+      <h2 id="uninstall-title">Removing your data</h2>
+      <p>Quit Lumen, delete <code>/Applications/Lumen.app</code>, and optionally remove its local data folders:</p>
+      <pre class="doc-code"><code>rm -rf ~/Library/Application\ Support/app.uselumen.lumen
+rm -f ~/Library/Preferences/app.uselumen.lumen.plist</code></pre>
+    </section>
+
+    <div class="doc-cta">
+      <a class="btn" href="/#install">Get Lumen</a>
+      <a href="/tools">Supported tools &rarr;</a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="brand brand--footer" href="/" aria-label="Lumen home">
+        <img src="/assets/logo.svg" alt="" width="22" height="22" loading="lazy">
+        <span>Lumen</span>
+      </a>
+      <nav aria-label="Footer">
+        <a href="/tools">Tools</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/#faq">FAQ</a>
+        <a href="/#install">Install</a>
+        <a href="/download/Lumen.dmg" download>Download</a>
+      </nav>
+      <p>© 2026 Lumen. Made for macOS.</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -322,17 +322,18 @@ enum AIUsageScanner {
                 progress("Indexing \(c.provider.title) logs… \(idx + 1)/\(candidates.count)")
                 lastProgress = Date()
             }
-            let parsed: AIFileRecord?
-            switch c.provider {
-            case .claude:
-                let previous = cache.files[c.path]
-                let canResume = previous.map { $0.parsedBytes > 0 && c.size >= $0.parsedBytes } ?? false
-                parsed = parseClaude(path: c.path, resume: canResume ? previous : nil)
-            case .codex:       parsed = parseCodex(path: c.path)
-            case .antigravity: parsed = parseAntigravity(path: c.path, modelNames: &cache.antigravityModelNames, modelIDs: &cache.antigravityModelIDs)
-            case .kiro:        parsed = parseKiro(path: c.path)
-            case .opencode:    parsed = parseOpenCode(path: c.path, cutoff: cutoff)
-            default:           parsed = parseMoreTools(c, cutoff: cutoff)
+            let parsed: AIFileRecord? = autoreleasepool {
+                switch c.provider {
+                case .claude:
+                    let previous = cache.files[c.path]
+                    let canResume = previous.map { $0.parsedBytes > 0 && c.size >= $0.parsedBytes } ?? false
+                    return parseClaude(path: c.path, resume: canResume ? previous : nil)
+                case .codex:       return parseCodex(path: c.path)
+                case .antigravity: return parseAntigravity(path: c.path, modelNames: &cache.antigravityModelNames, modelIDs: &cache.antigravityModelIDs)
+                case .kiro:        return parseKiro(path: c.path)
+                case .opencode:    return parseOpenCode(path: c.path, cutoff: cutoff)
+                default:           return parseMoreTools(c, cutoff: cutoff)
+                }
             }
             var rec = parsed ?? AIFileRecord(provider: c.provider, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
             rec.size = c.size
@@ -435,7 +436,7 @@ enum AIUsageScanner {
 
     // MARK: Claude Code
 
-    private static func parseClaude(path: String, resume: AIFileRecord?) -> AIFileRecord? {
+    static func parseClaude(path: String, resume: AIFileRecord?) -> AIFileRecord? {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return nil }
         var rec = resume ?? AIFileRecord(provider: .claude, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
         var modelIdx = Dictionary(rec.models.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
@@ -445,10 +446,12 @@ enum AIUsageScanner {
         var lastInputTs = rec.lastInputTs
 
         let consumed = forEachLine(data, from: Int(rec.parsedBytes)) { line in
-            let isAssistant = Bytes.contains(line, "\"usage\"") && Bytes.contains(line, "\"type\":\"assistant\"")
+            let hasAssistantType = Bytes.contains(line, "\"type\":\"assistant\"") || Bytes.contains(line, "\"type\": \"assistant\"")
+            let isAssistant = Bytes.contains(line, "\"usage\"") && hasAssistantType
             if !isAssistant {
                 // Prompts and tool results only matter for their timestamp; skip the (often huge) JSON parse.
-                if Bytes.contains(line, "\"type\":\"user\""), let ts = Bytes.timestamp(in: line, last: true) {
+                if (Bytes.contains(line, "\"type\":\"user\"") || Bytes.contains(line, "\"type\": \"user\"")),
+                   let ts = Bytes.timestamp(in: line, last: true) {
                     lastInputTs = ts
                 }
                 return
@@ -464,16 +467,40 @@ enum AIUsageScanner {
                   let ts = (obj["timestamp"] as? String).flatMap(parseISO8601) else { return }
             let model = msg["model"] as? String ?? "unknown"
             if model == "<synthetic>" { return }
-            let key = fnv1a("\(msg["id"] as? String ?? ""):\(obj["requestId"] as? String ?? "")")
-            let output = int64(usage["output_tokens"])
-            let cw1h = int64((usage["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"])
+            let msgID = (msg["id"] as? String) ?? ""
+            let reqID = (obj["requestId"] as? String) ?? ""
+            let inputTokens = max(0, int64(usage["input_tokens"]))
+            let cacheRead = max(0, int64(usage["cache_read_input_tokens"]))
+            let cacheWrite = max(0, int64(usage["cache_creation_input_tokens"]))
+            let output = max(0, int64(usage["output_tokens"]))
+            let cw1h = max(0, int64((usage["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"]))
+            let rawKey: String
+            if !msgID.isEmpty || !reqID.isEmpty {
+                rawKey = "\(msgID):\(reqID)"
+            } else if let uuid = obj["uuid"] as? String, !uuid.isEmpty {
+                rawKey = "uuid:\(uuid)"
+            } else {
+                rawKey = "\(path):\(ts):\(output)"
+            }
+            let key = fnv1a(rawKey)
 
             // A single response is streamed as several lines that repeat the usage block.
             if let existing = eventByKey[key] {
+                rec.events[existing].i = max(rec.events[existing].i, inputTokens)
+                rec.events[existing].cr = max(rec.events[existing].cr, cacheRead)
+                rec.events[existing].cw = max(rec.events[existing].cw, cacheWrite)
                 rec.events[existing].o = max(rec.events[existing].o, output)
-                if let start = startByKey[key] {
+                if cw1h > 0 {
+                    rec.events[existing].cw1 = max(rec.events[existing].cw1 ?? 0, cw1h)
+                }
+                let recoveredStart = startByKey[key] ?? (rec.events[existing].d > 0 ? rec.events[existing].t - rec.events[existing].d : nil)
+                if let start = recoveredStart {
+                    startByKey[key] = start
                     let d = ts - start
-                    if d > 0 && d <= maxGenSeconds { rec.events[existing].d = d }
+                    if d > 0 && d <= maxGenSeconds {
+                        rec.events[existing].d = d
+                        rec.events[existing].t = max(rec.events[existing].t, ts)
+                    }
                 }
                 return
             }
@@ -494,9 +521,7 @@ enum AIUsageScanner {
             eventByKey[key] = rec.events.count
             rec.events.append(AIUsageEvent(
                 t: ts, k: key, m: m, p: p,
-                i: int64(usage["input_tokens"]),
-                cr: int64(usage["cache_read_input_tokens"]),
-                cw: int64(usage["cache_creation_input_tokens"]),
+                i: inputTokens, cr: cacheRead, cw: cacheWrite,
                 o: output, d: d, cw1: cw1h > 0 ? cw1h : nil
             ))
         }
@@ -507,7 +532,7 @@ enum AIUsageScanner {
 
     // MARK: Codex
 
-    private static func parseCodex(path: String) -> AIFileRecord? {
+    static func parseCodex(path: String) -> AIFileRecord? {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return nil }
         var rec = AIFileRecord(provider: .codex, size: 0, mtime: 0, models: [], projects: [], events: [], rateLimits: nil)
         let fileKey = (path as NSString).lastPathComponent
@@ -542,7 +567,7 @@ enum AIUsageScanner {
             // Codex lines start with {"timestamp":...}. Inputs only matter for their time.
             let isInput = Bytes.contains(line, "\"function_call_output\"") || Bytes.contains(line, "\"custom_tool_call_output\"")
                 || Bytes.contains(line, "\"user_message\"") || Bytes.contains(line, "\"task_started\"")
-                || (Bytes.contains(line, "\"response_item\"") && Bytes.contains(line, "\"role\":\"user\""))
+                || (Bytes.contains(line, "\"response_item\"") && (Bytes.contains(line, "\"role\":\"user\"") || Bytes.contains(line, "\"role\": \"user\"")))
             let needsJSON = Bytes.contains(line, "\"token_usage_record\"") || Bytes.contains(line, "\"token_count\"")
                 || Bytes.contains(line, "\"session_meta\"") || Bytes.contains(line, "\"turn_context\"")
             if isInput && !needsJSON {
@@ -584,20 +609,24 @@ enum AIUsageScanner {
                        let info = payload["info"] as? [String: Any],
                        let total = info["total_token_usage"] as? [String: Any] {
                         let cur: [String: Int64] = [
-                            "in": int64(total["input_tokens"]),
-                            "cached": int64(total["cached_input_tokens"]),
-                            "cw": int64(total["cache_write_input_tokens"]),
-                            "out": int64(total["output_tokens"]),
+                            "in": max(0, int64(total["input_tokens"])),
+                            "cached": max(0, int64(total["cached_input_tokens"])),
+                            "cw": max(0, int64(total["cache_write_input_tokens"])),
+                            "out": max(0, int64(total["output_tokens"])),
                         ]
-                        let prev = prevTotal ?? ["in": 0, "cached": 0, "cw": 0, "out": 0]
-                        let dIn = cur["in"]! - prev["in"]!
-                        let dOut = cur["out"]! - prev["out"]!
+                        let rawPrev = prevTotal ?? ["in": 0, "cached": 0, "cw": 0, "out": 0]
+                        if let prevTotal, cur == prevTotal { return }
+                        let isReset = cur["in"]! < rawPrev["in"]! || cur["out"]! < rawPrev["out"]!
+                        let base = isReset ? ["in": 0, "cached": 0, "cw": 0, "out": 0] : rawPrev
+                        let dIn = cur["in"]! - base["in"]!
+                        let dOut = cur["out"]! - base["out"]!
                         prevTotal = cur
                         guard dIn > 0 || dOut > 0 else { return }
-                        let dCached = max(0, cur["cached"]! - prev["cached"]!)
+                        let dCached = max(0, cur["cached"]! - base["cached"]!)
+                        let uncached = dIn >= dCached ? dIn - dCached : dIn
                         rec.events.append(AIUsageEvent(
-                            t: ts, k: fnv1a("\(fileKey):\(ts)"), m: modelIndex(model), p: p,
-                            i: max(0, dIn - dCached), cr: dCached, cw: max(0, cur["cw"]! - prev["cw"]!),
+                            t: ts, k: fnv1a("\(fileKey):\(ts):\(cur["out"]!)"), m: modelIndex(model), p: p,
+                            i: max(0, uncached), cr: dCached, cw: max(0, cur["cw"]! - base["cw"]!),
                             o: max(0, dOut), d: duration(ts)
                         ))
                         lastInputTs = ts
@@ -607,12 +636,13 @@ enum AIUsageScanner {
                 guard let ts, let usage = payload["usage"] as? [String: Any] else { return }
                 let rid = payload["response_id"] as? String ?? "\(fileKey):\(ts)"
                 guard seenResponses.insert(rid).inserted else { return }
-                let input = int64(usage["input_tokens"])
-                let cached = int64(usage["cached_input_tokens"])
+                let input = max(0, int64(usage["input_tokens"]))
+                let cached = max(0, int64(usage["cached_input_tokens"]))
+                let uncached = input >= cached ? input - cached : input
                 rec.events.append(AIUsageEvent(
                     t: ts, k: fnv1a(rid), m: modelIndex(payload["model"] as? String ?? model), p: p,
-                    i: max(0, input - cached), cr: cached, cw: int64(usage["cache_write_input_tokens"]),
-                    o: int64(usage["output_tokens"]), d: duration(ts)
+                    i: max(0, uncached), cr: cached, cw: max(0, int64(usage["cache_write_input_tokens"])),
+                    o: max(0, int64(usage["output_tokens"])), d: duration(ts)
                 ))
                 lastInputTs = ts
             default:
@@ -632,9 +662,9 @@ enum AIUsageScanner {
 
     /// Each `steps.metadata` blob is a protobuf message. Field layout observed in Antigravity 2.x:
     ///   1 {1: created secs, 2: nanos}, 6 {start}, 7 {end}, 9 {1: model enum, 2: input, 3: output, 5: cache read}
-    private static func parseAntigravity(path: String, modelNames: inout [String: String], modelIDs: inout [String: String]) -> AIFileRecord? {
+    static func parseAntigravity(path: String, modelNames: inout [String: String], modelIDs: inout [String: String]) -> AIFileRecord? {
         var db: OpaquePointer?
-        let uri = "file:\(path)?mode=ro"
+        let uri = sqliteReadOnlyURI(for: path)
         guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
             return nil
@@ -734,7 +764,7 @@ enum AIUsageScanner {
     /// Kiro reports usage as credits per user turn; token counts are usually zero.
     static let kiroUSDPerCredit = 0.02
 
-    private static func parseKiro(path: String) -> AIFileRecord? {
+    static func parseKiro(path: String) -> AIFileRecord? {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let state = root["session_state"] as? [String: Any],
@@ -765,7 +795,8 @@ enum AIUsageScanner {
 
     static func parseOpenCode(path: String, cutoff: Double, provider: AIProvider = .opencode) -> AIFileRecord? {
         var db: OpaquePointer?
-        guard sqlite3_open_v2("file:\(path)?mode=ro", &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let db else {
+        let uri = sqliteReadOnlyURI(for: path)
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
             return nil
         }
@@ -827,6 +858,13 @@ enum AIUsageScanner {
         let monthAgo = nowT - Double(windowDays) * 86_400
         let chartStart = cal.date(byAdding: .day, value: -13, to: cal.startOfDay(for: now))!.timeIntervalSince1970
         let hourStart = floor(nowT / 3600) * 3600 - 23 * 3600
+        var dayStarts: [Double] = []
+        var dayCursor = chartStart
+        while dayCursor <= nowT {
+            dayStarts.append(dayCursor)
+            dayCursor = cal.date(byAdding: .day, value: 1, to: Date(timeIntervalSince1970: dayCursor))!.timeIntervalSince1970
+        }
+        let nextDayEnd = dayCursor
 
         var providers: [AIProvider: AIProviderSummary] = [:]
         for p in AIProvider.allCases { providers[p] = AIProviderSummary(provider: p, hasData: false) }
@@ -837,7 +875,7 @@ enum AIUsageScanner {
         var lastCall: [AIProvider: (Double, Double?)] = [:]
         var seenKeys = Set<UInt64>()
         var sources: [String: AISourceStat] = [:]
-        let localHost = Host.current().localizedName ?? "This Mac"
+        let localHost = "This Mac"
 
         for (_, rec) in cache.files {
             let prov = rec.provider
@@ -889,13 +927,19 @@ enum AIUsageScanner {
                         projectTotals[key] = ps
                     }
                 }
-                if e.t >= chartStart {
-                    let day = Int(cal.startOfDay(for: Date(timeIntervalSince1970: e.t)).timeIntervalSince1970)
-                    var v = daily[prov, default: [:]][day] ?? (0, 0, 0)
-                    v.0 += e.i + e.cr + e.cw + e.o
-                    v.1 += e.o
-                    v.2 += cost ?? 0
-                    daily[prov, default: [:]][day] = v
+                if e.t >= chartStart, e.t < nextDayEnd {
+                    var dayIdx = -1
+                    for idx in 0..<dayStarts.count {
+                        if e.t >= dayStarts[idx] { dayIdx = idx } else { break }
+                    }
+                    if dayIdx >= 0 {
+                        let day = Int(dayStarts[dayIdx])
+                        var v = daily[prov, default: [:]][day] ?? (0, 0, 0)
+                        v.0 += e.i + e.cr + e.cw + e.o
+                        v.1 += e.o
+                        v.2 += cost ?? 0
+                        daily[prov, default: [:]][day] = v
+                    }
                 }
                 if e.t >= hourStart {
                     let h = Int(floor(e.t / 3600) * 3600)
@@ -910,11 +954,9 @@ enum AIUsageScanner {
 
         var dailyPoints: [AIDailyPoint] = []
         for p in AIProvider.allCases {
-            var d = chartStart
-            while d <= nowT {
+            for d in dayStarts {
                 let v = daily[p]?[Int(d)] ?? (0, 0, 0)
                 dailyPoints.append(AIDailyPoint(day: Date(timeIntervalSince1970: d), provider: p, tokens: v.0, output: v.1, cost: v.2))
-                d = cal.date(byAdding: .day, value: 1, to: Date(timeIntervalSince1970: d))!.timeIntervalSince1970
             }
         }
         var hourlyPoints: [AIHourlyPoint] = []
@@ -994,17 +1036,18 @@ enum AIUsageScanner {
         return data.withUnsafeBytes { raw -> AIUsageCache in
             guard raw.loadUnaligned(fromByteOffset: 0, as: UInt32.self) == cacheMagic,
                   raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self) == UInt32(AIUsageCache.currentVersion) else { return AIUsageCache() }
-            let metaLen = Int(raw.loadUnaligned(fromByteOffset: 8, as: UInt64.self))
-            guard 16 + metaLen <= raw.count,
-                  let meta = try? JSONDecoder().decode(CacheMeta.self, from: Data(raw[16..<(16 + metaLen)])) else { return AIUsageCache() }
+            let metaLenRaw = raw.loadUnaligned(fromByteOffset: 8, as: UInt64.self)
+            guard metaLenRaw <= UInt64(raw.count - 16) else { return AIUsageCache() }
+            let metaLen = Int(metaLenRaw)
+            guard let meta = try? JSONDecoder().decode(CacheMeta.self, from: Data(raw[16..<(16 + metaLen)])) else { return AIUsageCache() }
             var cache = AIUsageCache()
             cache.antigravityModelNames = meta.antigravityModelNames
             cache.antigravityModelIDs = meta.antigravityModelIDs
             let stride = MemoryLayout<AIUsageEvent>.stride
             var offset = 16 + metaLen
             for f in meta.files {
+                guard f.eventCount >= 0, stride > 0, f.eventCount <= (raw.count - offset) / stride else { return AIUsageCache() }
                 let bytes = f.eventCount * stride
-                guard offset + bytes <= raw.count else { return AIUsageCache() }
                 let events = [AIUsageEvent](unsafeUninitializedCapacity: f.eventCount) { buf, count in
                     if bytes > 0 {
                         memcpy(buf.baseAddress!, raw.baseAddress!.advanced(by: offset), bytes)
@@ -1048,6 +1091,14 @@ enum AIUsageScanner {
 
     // MARK: Helpers
 
+    static func sqliteReadOnlyURI(for path: String) -> String {
+        let encoded = path
+            .replacingOccurrences(of: "%", with: "%25")
+            .replacingOccurrences(of: "?", with: "%3F")
+            .replacingOccurrences(of: "#", with: "%23")
+        return "file:\(encoded)?mode=ro"
+    }
+
     /// Calls body for each complete line from `offset`. Returns the byte offset after the last newline seen,
     /// so a partially written final line is picked up on the next pass.
     @discardableResult
@@ -1088,9 +1139,32 @@ enum AIUsageScanner {
         return h
     }
 
-    /// Fast path for "2026-12-24T07:30:17.690Z"; falls back to ISO8601DateFormatter.
+    private static let isoLock = NSLock()
+    nonisolated(unsafe) private static let isoFormatterFrac: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    nonisolated(unsafe) private static let isoFormatterPlain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    /// Fast path for ISO-8601 timestamps with Z or +/-HH:MM/+/-HHMM offsets; falls back to cached ISO8601DateFormatter.
     static func parseISO8601(_ s: String) -> Double? {
-        let u = Array(s.utf8)
+        let parsed: Double? = s.utf8.withContiguousStorageIfAvailable { u -> Double? in
+            parseISO8601Bytes(u)
+        } ?? parseISO8601Bytes(Array(s.utf8))
+        if let parsed { return parsed }
+        isoLock.lock()
+        defer { isoLock.unlock() }
+        if let date = isoFormatterFrac.date(from: s) { return date.timeIntervalSince1970 }
+        return isoFormatterPlain.date(from: s)?.timeIntervalSince1970
+    }
+
+    private static func parseISO8601Bytes<C: RandomAccessCollection>(_ u: C) -> Double? where C.Element == UInt8, C.Index == Int {
+        guard u.count >= 20, u[4] == 45, u[7] == 45, (u[10] == 84 || u[10] == 32), u[13] == 58, u[16] == 58 else { return nil }
         func num(_ a: Int, _ b: Int) -> Int? {
             guard b <= u.count else { return nil }
             var v = 0
@@ -1101,31 +1175,51 @@ enum AIUsageScanner {
             }
             return v
         }
-        if u.count >= 20, u[4] == 45, u[7] == 45, u[10] == 84, u.last == 90,
-           let y = num(0, 4), let mo = num(5, 7), let d = num(8, 10),
-           let h = num(11, 13), let mi = num(14, 16), let se = num(17, 19) {
-            var frac = 0.0
-            if u[19] == 46 {
-                var scale = 0.1
-                var i = 20
-                while i < u.count - 1 {
-                    let c = Int(u[i]) - 48
-                    guard c >= 0 && c <= 9 else { break }
-                    frac += Double(c) * scale
-                    scale /= 10
-                    i += 1
-                }
-            }
-            var t = tm()
-            t.tm_year = Int32(y - 1900); t.tm_mon = Int32(mo - 1); t.tm_mday = Int32(d)
-            t.tm_hour = Int32(h); t.tm_min = Int32(mi); t.tm_sec = Int32(se)
-            return Double(timegm(&t)) + frac
+        guard let y = num(0, 4), let mo = num(5, 7), let d = num(8, 10),
+              let h = num(11, 13), let mi = num(14, 16), let se = num(17, 19),
+              (1...12).contains(mo), (1...31).contains(d), (0...23).contains(h), (0...59).contains(mi), (0...60).contains(se) else {
+            return nil
         }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = f.date(from: s) { return date.timeIntervalSince1970 }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: s)?.timeIntervalSince1970
+        var idx = 19
+        var frac = 0.0
+        if idx < u.count && u[idx] == 46 {
+            idx += 1
+            var scale = 0.1
+            while idx < u.count {
+                let c = Int(u[idx]) - 48
+                guard c >= 0 && c <= 9 else { break }
+                frac += Double(c) * scale
+                scale /= 10
+                idx += 1
+            }
+        }
+        guard idx < u.count else { return nil }
+        var offsetSeconds = 0
+        let tzByte = u[idx]
+        if tzByte == 90 || tzByte == 122 { // 'Z' or 'z'
+            guard idx + 1 == u.count else { return nil }
+        } else if tzByte == 43 || tzByte == 45 { // '+' or '-'
+            let sign = tzByte == 43 ? 1 : -1
+            let rem = u.count - (idx + 1)
+            let oh: Int?, om: Int?
+            if rem == 5 && u[idx + 3] == 58 { // ±HH:MM
+                oh = num(idx + 1, idx + 3)
+                om = num(idx + 4, idx + 6)
+            } else if rem == 4 { // ±HHMM
+                oh = num(idx + 1, idx + 3)
+                om = num(idx + 3, idx + 5)
+            } else {
+                return nil
+            }
+            guard let oh, let om, (0...23).contains(oh), (0...59).contains(om) else { return nil }
+            offsetSeconds = sign * (oh * 3600 + om * 60)
+        } else {
+            return nil
+        }
+        var t = tm()
+        t.tm_year = Int32(y - 1900); t.tm_mon = Int32(mo - 1); t.tm_mday = Int32(d)
+        t.tm_hour = Int32(h); t.tm_min = Int32(mi); t.tm_sec = Int32(se)
+        return Double(timegm(&t) - offsetSeconds) + frac
     }
 }
 
@@ -1203,9 +1297,13 @@ enum Bytes {
         }
     }
 
-    /// Value of the first (or last) `"timestamp":"..."` in the line.
+    /// Value of the first (or last) `"timestamp":"..."` (or spaced `"timestamp": "..."`) in the line.
     static func timestamp(in line: UnsafeRawBufferPointer, last: Bool) -> Double? {
-        let key: StaticString = "\"timestamp\":\""
+        if let ts = findTimestamp(in: line, key: "\"timestamp\":\"", last: last) { return ts }
+        return findTimestamp(in: line, key: "\"timestamp\": \"", last: last)
+    }
+
+    private static func findTimestamp(in line: UnsafeRawBufferPointer, key: StaticString, last: Bool) -> Double? {
         guard let base = line.baseAddress else { return nil }
         var found: UnsafeRawPointer?
         var cursor = base

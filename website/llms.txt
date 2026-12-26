@@ -1,0 +1,49 @@
+# Lumen
+
+> Native macOS menu bar app that tracks local AI coding tool usage, estimated API cost, and output speed (tok/s) alongside CPU, memory, network, disk usage, and screen time. Everything stays local on your Mac.
+
+- Website: https://uselumen.app/
+- Supported tools: https://uselumen.app/tools
+- Privacy & security: https://uselumen.app/privacy
+- Install script: https://uselumen.app/install.sh
+- Direct download: https://uselumen.app/download/Lumen.dmg
+- SHA-256 checksum: https://uselumen.app/download/Lumen.dmg.sha256
+
+## Quick facts
+
+- Price: Free
+- Version: 1.1.0
+- Requirements: macOS 14 Sonoma or later, Apple silicon (arm64)
+- Typical footprint: ~40 MB RAM, refreshes every 5 minutes in ~2 seconds
+- Network behavior: Zero accounts, zero telemetry, zero background requests. The only outbound request is the optional Update Prices button, which downloads LiteLLM's public model price list from GitHub.
+- Install: `curl -fsSL https://uselumen.app/install.sh | bash`
+- Alternative install: Download `Lumen.dmg`, drag to Applications, and run `xattr -dr com.apple.quarantine /Applications/Lumen.app` once before opening.
+
+## Supported AI coding tools (15)
+
+1. Claude Code (CLI and Desktop Code tab; supports multiple accounts via `CLAUDE_CONFIG_DIR`)
+2. Claude Cowork
+3. Codex (includes 5-hour and weekly rate limit bars with reset times)
+4. Antigravity
+5. Kiro CLI (tracked in credits)
+6. OpenCode
+7. Devin CLI & Desktop
+8. Grok Build CLI (uses exact `costUsdTicks` when logged)
+9. GitHub Copilot CLI
+10. Gemini CLI
+11. Qwen Code
+12. Cline (VS Code, Cursor, Windsurf, and other VS Code-based editors)
+13. Roo Code
+14. Kilo Code (extension tasks and `kilo.db`)
+15. Command Code
+
+## Tools not counted
+
+ChatGPT, claude.ai, Claude Desktop chat, and Cursor do not save token counts locally on macOS, so Lumen cannot count them.
+
+## Mac monitoring features
+
+- System: live CPU, load average, memory breakdown (app, wired, compressed, pressure), swap, network speed, and apps ranked by memory.
+- Screen Time: active time per app per day and per hour (counts video and calls keeping the display awake; ignores lock screen, idle, sleep, and user-ignored apps). Never logs window titles, URLs, or keystrokes.
+- Storage: APFS capacity reconciliation, free-space trend chart, Space Hogs, read-only Quick Wins cleanup suggestions (user confirms in Terminal), and Desktop WidgetKit widget.
+- Privacy guard: skips Desktop, Documents, Downloads, Pictures, Movies, Music, Trash, Mail, Safari, Messages, and cloud mounts until Full Disk Access is granted. Always skips `SF_DATALESS` cloud-only files.

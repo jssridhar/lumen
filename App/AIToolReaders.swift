@@ -81,9 +81,9 @@ extension AIUsageScanner {
 
     static func parseMoreTools(_ c: Candidate, cutoff: Double) -> AIFileRecord? {
         switch c.provider {
-        case .devin:       return parseDevin(path: c.path)
+        case .devin:       return parseDevin(path: c.path, cutoff: cutoff)
         case .grok:        return parseGrok(path: c.path)
-        case .copilot:     return parseCopilot(path: c.path)
+        case .copilot:     return parseCopilot(path: c.path, cutoff: cutoff)
         case .gemini:      return parseGemini(path: c.path)
         case .qwen:        return parseQwen(path: c.path)
         case .commandCode: return parseCommandCode(path: c.path)
@@ -107,7 +107,9 @@ extension AIUsageScanner {
 
         func add(t: Double, key: String, model: String, project: String?, i: Int64, cr: Int64, cw: Int64, o: Int64,
                  d: Double = 0, n: Int? = nil, usd: Double? = nil) {
-            guard i + cr + cw + o > 0 || (usd ?? 0) > 0 else { return }
+            let ci = max(0, i), ccr = max(0, cr), ccw = max(0, cw), co = max(0, o)
+            let cleanUSD = usd.flatMap { $0 > 0 ? $0 : nil }
+            guard ci + ccr + ccw + co > 0 || cleanUSD != nil else { return }
             let k = AIUsageScanner.fnv1a(key)
             guard seen.insert(k).inserted else { return }
             let m: Int
@@ -117,14 +119,15 @@ extension AIUsageScanner {
                 if let x = projectIdx[project] { p = x } else { p = rec.projects.count; rec.projects.append(project); projectIdx[project] = p }
             }
             let dd = (d > 0 && d <= AIUsageScanner.maxGenSeconds) ? d : 0
-            rec.events.append(AIUsageEvent(t: t, k: k, m: m, p: p, i: max(0, i), cr: max(0, cr), cw: max(0, cw), o: max(0, o),
-                                           d: dd, n: n, usd: usd))
+            rec.events.append(AIUsageEvent(t: t, k: k, m: m, p: p, i: ci, cr: ccr, cw: ccw, o: co,
+                                           d: dd, n: n, usd: cleanUSD))
         }
     }
 
     private static func openReadOnly(_ path: String) -> OpaquePointer? {
         var db: OpaquePointer?
-        guard sqlite3_open_v2("file:\(path)?mode=ro", &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let db else {
+        let uri = sqliteReadOnlyURI(for: path)
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
             return nil
         }
@@ -155,7 +158,7 @@ extension AIUsageScanner {
 
     // MARK: Devin
 
-    private static func parseDevin(path: String) -> AIFileRecord? {
+    static func parseDevin(path: String, cutoff: Double = 0) -> AIFileRecord? {
         guard let db = openReadOnly(path) else { return nil }
         defer { sqlite3_close(db) }
         let b = RecordBuilder(.devin)
@@ -171,7 +174,8 @@ extension AIUsageScanner {
                   let msg = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
                   let meta = msg["metadata"] as? [String: Any],
                   let metrics = meta["metrics"] as? [String: Any],
-                  let t = time(meta["created_at"]) else { continue }
+                  let t = time(meta["created_at"]),
+                  t >= cutoff else { continue }
             let key = (meta["request_id"] as? String) ?? (msg["message_id"] as? String) ?? "\(t)"
             b.add(t: t, key: "devin:\(key)", model: meta["generation_model"] as? String ?? "devin",
                   project: text(stmt, 1).map(projectName),
@@ -185,7 +189,7 @@ extension AIUsageScanner {
     // MARK: Grok
 
     /// One event per model per turn, from `turn_completed` updates. Grok records exact cost in ticks (1 USD = 1e10).
-    private static func parseGrok(path: String) -> AIFileRecord? {
+    static func parseGrok(path: String) -> AIFileRecord? {
         let b = RecordBuilder(.grok)
         let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
         let cwd = dir.deletingLastPathComponent().lastPathComponent.removingPercentEncoding
@@ -201,9 +205,10 @@ extension AIUsageScanner {
             if perModel.isEmpty { perModel = ["grok": usage] }
             for (model, u) in perModel {
                 let input = int64(u["inputTokens"]), cached = int64(u["cachedReadTokens"])
+                let uncached = input >= cached ? input - cached : input
                 let ticks = double(u["costUsdTicks"])
                 b.add(t: t, key: "grok:\(session):\(prompt):\(model)", model: model, project: cwd.map(projectName),
-                      i: input - cached, cr: cached, cw: int64(u["cacheCreationTokens"]), o: int64(u["outputTokens"]),
+                      i: uncached, cr: cached, cw: int64(u["cacheCreationTokens"]), o: int64(u["outputTokens"]),
                       d: (double(u["apiDurationMs"]) ?? double(usage["apiDurationMs"]) ?? 0) / 1000,
                       n: (u["modelCalls"] as? NSNumber)?.intValue, usd: ticks.map { $0 / 1e10 })
             }
@@ -213,7 +218,7 @@ extension AIUsageScanner {
 
     // MARK: Copilot CLI
 
-    private static func parseCopilot(path: String) -> AIFileRecord? {
+    static func parseCopilot(path: String, cutoff: Double = 0) -> AIFileRecord? {
         guard let db = openReadOnly(path) else { return nil }
         defer { sqlite3_close(db) }
         let b = RecordBuilder(.copilot)
@@ -227,11 +232,12 @@ extension AIUsageScanner {
         defer { sqlite3_finalize(stmt) }
         while sqlite3_step(stmt) == SQLITE_ROW {
             let created: Any? = sqlite3_column_type(stmt, 7) == SQLITE_TEXT ? text(stmt, 7) : NSNumber(value: sqlite3_column_double(stmt, 7))
-            guard let t = time(created) else { continue }
+            guard let t = time(created), t >= cutoff else { continue }
             let input = sqlite3_column_int64(stmt, 2), cached = sqlite3_column_int64(stmt, 4)
+            let uncached = input >= cached ? input - cached : input
             b.add(t: t, key: "copilot:\(text(stmt, 0) ?? "\(t)")", model: text(stmt, 1) ?? "copilot",
                   project: text(stmt, 8).map(projectName),
-                  i: input - cached, cr: cached, cw: sqlite3_column_int64(stmt, 5), o: sqlite3_column_int64(stmt, 3),
+                  i: uncached, cr: cached, cw: sqlite3_column_int64(stmt, 5), o: sqlite3_column_int64(stmt, 3),
                   d: sqlite3_column_double(stmt, 6) / 1000)
         }
         return b.rec
@@ -240,30 +246,41 @@ extension AIUsageScanner {
     // MARK: Gemini CLI
 
     /// A response is written twice (before and after its token counts), so the last record per id wins.
-    private static func parseGemini(path: String) -> AIFileRecord? {
+    static func parseGemini(path: String) -> AIFileRecord? {
         let project = URL(fileURLWithPath: path).deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
         var latest: [String: [String: Any]] = [:]
         var order: [String] = []
         var lastUser: [String: Double] = [:]
         var lastUserTs: Double?
 
-        func take(_ m: [String: Any]) {
+        func take(_ m: [String: Any], isPatch: Bool = false) {
             let type = m["type"] as? String
             let ts = time(m["timestamp"])
             if type == "user" { lastUserTs = ts; return }
-            guard type == "gemini", let id = m["id"] as? String else { return }
-            if latest[id] == nil { order.append(id); lastUser[id] = lastUserTs ?? 0 }
-            latest[id] = m
+            if let id = m["id"] as? String {
+                if var existing = latest[id], isPatch || type == nil {
+                    for (k, v) in m { existing[k] = v }
+                    latest[id] = existing
+                    return
+                }
+                guard type == "gemini" else { return }
+                if latest[id] == nil { order.append(id); lastUser[id] = lastUserTs ?? 0 }
+                latest[id] = m
+            }
         }
 
         if path.hasSuffix(".json") {
             guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
                   let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let messages = root["messages"] as? [[String: Any]] else { return nil }
-            messages.forEach(take)
+            messages.forEach { take($0) }
         } else {
             lines(path) { obj in
-                if let patch = obj["$patch"] as? [String: Any] { take(patch) } else { take(obj) }
+                if let patch = obj["$patch"] as? [String: Any] {
+                    take(patch, isPatch: true)
+                } else {
+                    take(obj)
+                }
             }
         }
 
@@ -271,9 +288,10 @@ extension AIUsageScanner {
         for id in order {
             guard let m = latest[id], let tokens = m["tokens"] as? [String: Any], let t = time(m["timestamp"]) else { continue }
             let input = int64(tokens["input"]), cached = int64(tokens["cached"])
+            let uncached = input >= cached ? input - cached : input
             let start = lastUser[id] ?? 0
             b.add(t: t, key: "gemini:\(id)", model: m["model"] as? String ?? "gemini", project: project,
-                  i: input - cached, cr: cached, cw: 0, o: int64(tokens["output"]) + int64(tokens["thoughts"]),
+                  i: uncached, cr: cached, cw: 0, o: int64(tokens["output"]) + int64(tokens["thoughts"]),
                   d: start > 0 ? t - start : 0)
         }
         return b.rec
@@ -281,7 +299,7 @@ extension AIUsageScanner {
 
     // MARK: Qwen Code
 
-    private static func parseQwen(path: String) -> AIFileRecord? {
+    static func parseQwen(path: String) -> AIFileRecord? {
         let b = RecordBuilder(.qwen)
         var lastInput: Double?
         lines(path) { obj in
@@ -290,9 +308,10 @@ extension AIUsageScanner {
             if type == "user" || type == "tool_result" { lastInput = t; return }
             guard type == "assistant", let u = obj["usageMetadata"] as? [String: Any], let t else { return }
             let prompt = int64(u["promptTokenCount"]), cached = int64(u["cachedContentTokenCount"])
+            let uncached = prompt >= cached ? prompt - cached : prompt
             b.add(t: t, key: "qwen:\(obj["uuid"] as? String ?? "\(t)")", model: obj["model"] as? String ?? "qwen",
                   project: (obj["cwd"] as? String).map(projectName),
-                  i: prompt - cached, cr: cached, cw: 0,
+                  i: uncached, cr: cached, cw: 0,
                   o: int64(u["candidatesTokenCount"]) + int64(u["thoughtsTokenCount"]),
                   d: lastInput.map { t - $0 } ?? 0)
             lastInput = t
@@ -302,7 +321,7 @@ extension AIUsageScanner {
 
     // MARK: Command Code
 
-    private static func parseCommandCode(path: String) -> AIFileRecord? {
+    static func parseCommandCode(path: String) -> AIFileRecord? {
         let b = RecordBuilder(.commandCode)
         var cwd: String?
         var lastInput: Double?
@@ -313,9 +332,10 @@ extension AIUsageScanner {
             if msg["role"] as? String == "user" { lastInput = t; return }
             guard let u = obj["usage"] as? [String: Any], let t else { return }
             let input = int64(u["inputTokens"]), cached = int64(u["cacheReadTokens"])
+            let uncached = input >= cached ? input - cached : input
             let id = ((msg["meta"] as? [String: Any])?["messageId"] as? String) ?? (obj["id"] as? String) ?? "\(t)"
             b.add(t: t, key: "cmd:\(id)", model: obj["model"] as? String ?? "command-code", project: cwd.map(projectName),
-                  i: input - cached, cr: cached, cw: int64(u["cacheWriteTokens"]), o: int64(u["outputTokens"]),
+                  i: uncached, cr: cached, cw: int64(u["cacheWriteTokens"]), o: int64(u["outputTokens"]),
                   d: lastInput.map { t - $0 } ?? 0, usd: double(u["costUsd"]))
             lastInput = t
         }
@@ -325,7 +345,7 @@ extension AIUsageScanner {
     // MARK: Cline / Roo Code / Kilo Code
 
     /// `api_req_started` entries carry a JSON string with tokens and cost for one request.
-    private static func parseClineTask(path: String) -> AIFileRecord? {
+    static func parseClineTask(path: String) -> AIFileRecord? {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
               let messages = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return nil }
         let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
@@ -344,7 +364,9 @@ extension AIUsageScanner {
                   let t = time(m["ts"]) else { continue }
             var input = int64(info["tokensIn"])
             let cached = int64(info["cacheReads"])
-            if info["apiProtocol"] as? String == "openai" { input -= cached }   // Roo: OpenAI-style counts include cache
+            if info["apiProtocol"] as? String == "openai" {
+                input = input >= cached ? input - cached : input   // Roo: OpenAI-style counts include cache
+            }
             let next = idx + 1 < messages.count ? time(messages[idx + 1]["ts"]) : nil
             b.add(t: t, key: "cline:\(taskID):\(t)", model: model, project: nil,
                   i: input, cr: cached, cw: int64(info["cacheWrites"]), o: int64(info["tokensOut"]),

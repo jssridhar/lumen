@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lumen · AI usage and Mac health in your menu bar</title>
-  <meta name="description" content="A Mac menu bar app that shows what your AI coding tools cost, how fast they answer, and your CPU, memory, disk and screen time. Nothing leaves your Mac.">
+  <title>Lumen · Track AI coding tool usage, cost, speed, and Mac health</title>
+  <meta name="description" content="Free macOS menu bar app that tracks token usage, cost, and speed for Claude Code, Codex, Antigravity, Gemini CLI, Cline, and 10 more AI tools alongside CPU, memory, disk, and screen time. Stays local on your Mac.">
   <link rel="canonical" href="https://uselumen.app/">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
@@ -15,21 +15,136 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Lumen">
   <meta property="og:url" content="https://uselumen.app/">
-  <meta property="og:title" content="Lumen · AI usage and Mac health in your menu bar">
-  <meta property="og:description" content="See what your AI coding tools cost, how fast they answer, and how your Mac is doing, from the menu bar.">
-  <meta property="og:image" content="https://uselumen.app/assets/app-icon.png">
-  <meta property="og:image:width" content="1024">
-  <meta property="og:image:height" content="1024">
-  <meta property="og:image:alt" content="The Lumen app icon">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:title" content="Lumen · Track AI coding tool usage, cost, speed, and Mac health">
+  <meta property="og:description" content="See what your AI coding tools cost, how fast they answer, and how your Mac is holding up, from the menu bar. Local-first with zero telemetry.">
+  <meta property="og:image" content="https://uselumen.app/assets/social-preview.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Lumen macOS menu bar app showing AI tool usage, cost, speed, and system metrics">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Lumen · Track AI coding tool usage, cost, speed, and Mac health">
+  <meta name="twitter:description" content="Local-first macOS menu bar monitor for Claude Code, Codex, Antigravity, Gemini CLI, Cline, CPU, memory, disk, and screen time.">
+  <meta name="twitter:image" content="https://uselumen.app/assets/social-preview.jpg">
 
-  <link rel="preload" as="image" href="assets/shots/ai-usage-light.webp" type="image/webp" media="(prefers-color-scheme: light)">
-  <link rel="preload" as="image" href="assets/shots/ai-usage-dark.webp" type="image/webp" media="(prefers-color-scheme: dark)">
+  <link rel="preload" as="image" href="assets/shots/ai-usage-light.webp" type="image/webp" media="(prefers-color-scheme: light)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/shots/ai-usage-dark.webp" type="image/webp" media="(prefers-color-scheme: dark)" fetchpriority="high">
   <link rel="stylesheet" href="styles.css">
-  <script src="main.js"></script>
+  <script defer src="main.js"></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Lumen",
+        "operatingSystem": "macOS 14 Sonoma or later (Apple silicon)",
+        "applicationCategory": "DeveloperApplication",
+        "softwareVersion": "1.1.0",
+        "url": "https://uselumen.app/",
+        "downloadUrl": "https://uselumen.app/download/Lumen.dmg",
+        "screenshot": "https://uselumen.app/assets/social-preview.jpg",
+        "description": "A native macOS menu bar app that reads local logs to show token usage, estimated API cost, and output speed across 15 AI coding tools alongside CPU, memory, network, disk usage, and screen time. No account and no tracking.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Tracks 15 local AI coding tools including Claude Code, Claude Cowork, Codex, Antigravity, Kiro CLI, OpenCode, Devin, Grok CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code, and Command Code",
+          "Per-tool, per-model, and per-project token counts and estimated API costs",
+          "Output speed measured in tokens per second",
+          "Codex 5-hour and weekly rate limit tracking with reset times",
+          "Live CPU, memory, swap, network throughput, and per-app memory ranking",
+          "Local screen time tracking that counts video and calls without logging window titles or URLs",
+          "APFS disk usage breakdown, Space Hogs, read-only Quick Wins, and desktop widget",
+          "Runs natively on Apple silicon in about 40 MB of memory"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is the cost what I actually pay?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. It's what the same tokens would cost at each provider's public API rates. On a subscription you pay less, so use it to compare tools and models. A few models have no public price; Lumen shows their tokens without a cost."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which tools does Lumen support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Claude Code (the CLI, the Code tab in the Claude Desktop app, and Cowork), Codex, Antigravity, Kiro CLI (shown in credits), OpenCode, Devin CLI and Desktop, Grok Build CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code (in VS Code, Cursor, Windsurf and other VS Code–based editors) and Command Code. Tools you don't use don't show up."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why isn't my ChatGPT, claude.ai or Cursor usage counted?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Those tools don't save token counts on your Mac, and Lumen only reads what's on your Mac."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "I use two Claude accounts. Can Lumen split them?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Only if each account uses its own folder. Set CLAUDE_CONFIG_DIR to a different folder per account and Lumen lists them separately."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Lumen send my data anywhere?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Lumen has no account and no tracking. It only goes online when you click Update Prices, to download LiteLLM's public price list from GitHub."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How much memory does it use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "About 40 MB. It refreshes every 5 minutes, which takes about 2 seconds."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What do I need to run it?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A Mac with Apple silicon running macOS 14 Sonoma or later."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I install or update Lumen?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Run curl -fsSL https://uselumen.app/install.sh | bash in Terminal. To update, run it again. If you prefer the .dmg, drag Lumen to Applications and run xattr -dr com.apple.quarantine /Applications/Lumen.app once before opening it."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I uninstall Lumen?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Quit Lumen from the menu bar panel, then delete /Applications/Lumen.app. To remove its local cache and screen time history too, delete ~/Library/Application Support/app.uselumen.lumen."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="visually-hidden" aria-live="polite" data-live-status></div>
 
   <header class="site-header">
     <div class="header-inner">
@@ -40,7 +155,8 @@
       <nav class="site-nav" aria-label="Primary">
         <a href="#ai">AI usage</a>
         <a href="#mac">Your Mac</a>
-        <a href="#privacy">Privacy</a>
+        <a href="/tools">Tools</a>
+        <a href="/privacy">Privacy</a>
         <a href="#faq">FAQ</a>
       </nav>
       <a class="btn btn--small" href="#install">Get Lumen</a>
@@ -78,7 +194,7 @@
                 <div class="panel-inner">
                   <picture>
                     <source srcset="assets/shots/menu-bar-dark.webp" media="(prefers-color-scheme: dark)">
-                    <img class="shot shot--panel" src="assets/shots/menu-bar-light.webp" width="720" height="1212" fetchpriority="high"
+                    <img class="shot shot--panel" src="assets/shots/menu-bar-light.webp" width="720" height="1212"
                          alt="The Lumen menu bar panel: AI spend today, CPU, memory, disk, network speed, spend per AI tool and a storage summary.">
                   </picture>
                 </div>
@@ -119,6 +235,7 @@
         <li>Kilo Code</li>
         <li>Command Code</li>
       </ul>
+      <p class="tools-more"><a href="/tools">See exact log paths and what's tracked for all 15 tools &rarr;</a></p>
     </section>
 
     <!-- AI usage -->
@@ -253,28 +370,34 @@
 
         <div class="desk desk--wide desk--tabs reveal">
           <div class="tab-panel" id="panel-storage" role="tabpanel" aria-labelledby="tab-storage">
-            <picture>
-              <source srcset="assets/shots/storage-dark.webp" media="(prefers-color-scheme: dark)">
-              <img class="shot" src="assets/shots/storage-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
-                   alt="The Storage page: a capacity ring showing free space, a free space trend chart, and cards for each category of disk use with its largest folder.">
-            </picture>
-            <p class="tab-caption">Free space over time, and what it's used for.</p>
+            <div>
+              <picture>
+                <source srcset="assets/shots/storage-dark.webp" media="(prefers-color-scheme: dark)">
+                <img class="shot" src="assets/shots/storage-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                     alt="The Storage page: a capacity ring showing free space, a free space trend chart, and cards for each category of disk use with its largest folder.">
+              </picture>
+              <p class="tab-caption">Free space over time, and what it's used for.</p>
+            </div>
           </div>
           <div class="tab-panel" id="panel-hogs" role="tabpanel" aria-labelledby="tab-hogs">
-            <picture>
-              <source srcset="assets/shots/space-hogs-dark.webp" media="(prefers-color-scheme: dark)">
-              <img class="shot" src="assets/shots/space-hogs-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
-                   alt="The Space Hogs page: the largest folders on disk with their size and path, and buttons to reveal each one in Finder.">
-            </picture>
-            <p class="tab-caption">The folders taking the most room.</p>
+            <div>
+              <picture>
+                <source srcset="assets/shots/space-hogs-dark.webp" media="(prefers-color-scheme: dark)">
+                <img class="shot" src="assets/shots/space-hogs-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                     alt="The Space Hogs page: the largest folders on disk with their size and path, and buttons to reveal each one in Finder.">
+              </picture>
+              <p class="tab-caption">The folders taking the most room.</p>
+            </div>
           </div>
           <div class="tab-panel" id="panel-wins" role="tabpanel" aria-labelledby="tab-wins">
-            <picture>
-              <source srcset="assets/shots/quick-wins-dark.webp" media="(prefers-color-scheme: dark)">
-              <img class="shot" src="assets/shots/quick-wins-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
-                   alt="The Quick Wins page: cleanup suggestions such as simulators, package caches and Docker images, each with its size and the command it would run.">
-            </picture>
-            <p class="tab-caption">Cleanups you review, then run.</p>
+            <div>
+              <picture>
+                <source srcset="assets/shots/quick-wins-dark.webp" media="(prefers-color-scheme: dark)">
+                <img class="shot" src="assets/shots/quick-wins-light.webp" width="2000" height="1290" loading="lazy" decoding="async"
+                     alt="The Quick Wins page: cleanup suggestions such as simulators, package caches and Docker images, each with its size and the command it would run.">
+              </picture>
+              <p class="tab-caption">Cleanups you review, then run.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -326,6 +449,7 @@
           <div class="reveal">
             <h3>What leaves your Mac</h3>
             <p>Nothing. Lumen only goes online when you click Update Prices, which downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">this public price list</a> from GitHub.</p>
+            <p class="privacy-link"><a href="/privacy">Read the full privacy and security details &rarr;</a></p>
           </div>
         </div>
       </div>
@@ -341,13 +465,18 @@
           <code class="cmd-text">curl -fsSL https://uselumen.app/install.sh | bash</code>
           <button class="cmd-copy" type="button" data-copy="curl -fsSL https://uselumen.app/install.sh | bash" aria-label="Copy install command">Copy</button>
         </div>
-        <p class="small"><a href="/install.sh">View the script</a></p>
+        <p class="install-links">
+          <a href="/install.sh">View the install script</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="/download/Lumen.dmg.sha256">SHA-256 checksum</a>
+        </p>
+        <!-- Public launch slot: add GitHub source link and Homebrew command (`brew install --cask jssridhar/tap/lumen`) here once repo is public -->
 
         <div class="install-alt">
           <a class="btn btn--secondary" href="/download/Lumen.dmg" download>Download the .dmg</a>
           <p class="small">Version 1.1.0 · macOS 14 or later · Apple&nbsp;silicon · 3&nbsp;MB</p>
           <div class="first-open">
-            <h3>First time opening it?</h3>
+            <h3>First time opening the .dmg?</h3>
             <p>Drag Lumen to Applications, then run this once in Terminal:</p>
             <div class="cmd" data-copy-root>
               <code class="cmd-text">xattr -dr com.apple.quarantine /Applications/Lumen.app</code>
@@ -369,7 +498,7 @@
           </details>
           <details>
             <summary>Which tools does Lumen support?</summary>
-            <p>Claude Code (the CLI, the Code tab in the Claude Desktop app, and Cowork), Codex, Antigravity, Kiro CLI (shown in credits), OpenCode, Devin CLI and Desktop, Grok Build CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code (in VS Code, Cursor, Windsurf and other VS Code–based editors) and Command Code. Tools you don't use don't show up.</p>
+            <p>Claude Code (the CLI, the Code tab in the Claude Desktop app, and Cowork), Codex, Antigravity, Kiro CLI (shown in credits), OpenCode, Devin CLI and Desktop, Grok Build CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Cline, Roo Code, Kilo Code (in VS Code, Cursor, Windsurf and other VS Code–based editors) and Command Code. Tools you don't use don't show up. <a href="/tools">See the full compatibility table</a>.</p>
           </details>
           <details>
             <summary>Why isn't my ChatGPT, claude.ai or Cursor usage counted?</summary>
@@ -396,6 +525,10 @@
             <p>Run <code>curl -fsSL https://uselumen.app/install.sh | bash</code> in Terminal. To update, run it again.</p>
             <p>If you prefer the .dmg, drag Lumen to Applications and run <code>xattr -dr com.apple.quarantine /Applications/Lumen.app</code> once before opening it.</p>
           </details>
+          <details>
+            <summary>How do I uninstall Lumen?</summary>
+            <p>Quit Lumen from the menu bar panel, then delete <code>/Applications/Lumen.app</code>. To remove its local cache and screen time history too, delete <code>~/Library/Application Support/app.uselumen.lumen</code>.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -408,7 +541,8 @@
         <span>Lumen</span>
       </a>
       <nav aria-label="Footer">
-        <a href="#privacy">Privacy</a>
+        <a href="/tools">Tools</a>
+        <a href="/privacy">Privacy</a>
         <a href="#faq">FAQ</a>
         <a href="#install">Install</a>
         <a href="/download/Lumen.dmg" download>Download</a>

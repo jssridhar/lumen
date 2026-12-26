@@ -1,21 +1,12 @@
-// Lumen site: scroll reveals, counters, parallax, the hero menu bar mock,
-// copy buttons and the storage tabs. Loaded in <head> so the "js" class is
-// set before first paint; everything else waits for the DOM.
+// Lumen site: deferred progressive enhancement for header, clock, menu bar toggle,
+// copy buttons, searchable storage tabs, below-the-fold reveals, counters, and parallax.
 (function () {
   "use strict";
-
-  var root = document.documentElement;
-  root.classList.add("js");
 
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   function motionOK() { return !reduceMotion.matches; }
 
-  function ready(fn) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
-    else fn();
-  }
-
-  ready(function () {
+  function init() {
     header();
     clock();
     panelToggle();
@@ -24,7 +15,13 @@
     reveals();
     counters();
     parallax();
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 
   function header() {
     var el = document.querySelector(".site-header");
@@ -34,7 +31,6 @@
     window.addEventListener("scroll", onScroll, { passive: true });
   }
 
-  // The fake menu bar shows the visitor's own clock.
   function clock() {
     var els = document.querySelectorAll("[data-clock]");
     if (!els.length) return;
@@ -50,22 +46,22 @@
     setInterval(tick, 15000);
   }
 
-  // Clicking the Lumen menu bar item opens and closes the panel, like the real app.
   function panelToggle() {
     var item = document.querySelector("[data-panel-root]");
     var btn = item && item.querySelector("[data-panel-toggle]");
     if (!btn) return;
-    var desk = item.closest(".desk--hero");
-    var inner = item.querySelector(".panel-inner");
-    var finishIntro = function () { if (desk) desk.classList.add("intro-done"); };
-    if (inner) inner.addEventListener("animationend", finishIntro, { once: true });
-    if (!motionOK()) finishIntro();
     btn.addEventListener("click", function () {
-      finishIntro();
       var open = btn.getAttribute("aria-expanded") === "true";
       btn.setAttribute("aria-expanded", open ? "false" : "true");
       item.classList.toggle("is-closed", open);
     });
+  }
+
+  function announce(message) {
+    var live = document.querySelector("[data-live-status]");
+    if (!live) return;
+    live.textContent = "";
+    setTimeout(function () { live.textContent = message; }, 20);
   }
 
   function copyButtons() {
@@ -77,6 +73,7 @@
         var done = function () {
           btn.textContent = "Copied";
           btn.classList.add("is-copied");
+          announce("Copied to clipboard");
           clearTimeout(timer);
           timer = setTimeout(function () {
             btn.textContent = label;
@@ -107,11 +104,18 @@
     return ok;
   }
 
+  // Storage tabs use hidden="until-found" where supported so browser Find-in-Page matches hidden panels.
   function tabs() {
+    var supportsUntilFound = "onbeforematch" in HTMLElement.prototype;
     document.querySelectorAll("[data-tabs]").forEach(function (rootEl) {
       var list = rootEl.querySelector('[role="tablist"]');
       var tabEls = Array.prototype.slice.call(rootEl.querySelectorAll('[role="tab"]'));
       if (!list || !tabEls.length) return;
+
+      function hidePanel(panel) {
+        if (supportsUntilFound) panel.setAttribute("hidden", "until-found");
+        else panel.setAttribute("hidden", "");
+      }
 
       function select(tab, focus) {
         tabEls.forEach(function (t) {
@@ -119,7 +123,9 @@
           t.setAttribute("aria-selected", on ? "true" : "false");
           t.tabIndex = on ? 0 : -1;
           var panel = document.getElementById(t.getAttribute("aria-controls"));
-          if (panel) panel.classList.toggle("is-active", on);
+          if (!panel) return;
+          if (on) panel.removeAttribute("hidden");
+          else hidePanel(panel);
         });
         if (focus) tab.focus();
       }
@@ -136,15 +142,17 @@
         });
       });
 
+      if (supportsUntilFound) {
+        rootEl.addEventListener("beforematch", function (e) {
+          var matchedPanel = e.target;
+          var tab = tabEls.find(function (t) { return t.getAttribute("aria-controls") === matchedPanel.id; });
+          if (tab) select(tab, false);
+        });
+      }
+
       list.hidden = false;
       rootEl.classList.add("is-enhanced");
       select(tabEls[0], false);
-    });
-  }
-
-  function speedDiagram() {
-    document.querySelectorAll(".speed-stream i").forEach(function (el, i) {
-      el.style.setProperty("--i", String(i));
     });
   }
 
@@ -154,27 +162,34 @@
       entries.forEach(function (entry) {
         if (entry.isIntersecting) { io.unobserve(entry.target); fn(entry.target); }
       });
-    }, options || { rootMargin: "0px 0px -10% 0px", threshold: 0.12 });
+    }, options || { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
     els.forEach(function (el) { io.observe(el); });
   }
 
+  // Only defer-hide elements that start below the initial viewport to avoid hiding above-the-fold content.
   function reveals() {
-    var els = Array.prototype.slice.call(document.querySelectorAll(".reveal, .speed"));
-    onceVisible(els, function (el) { el.classList.add("is-in"); });
+    var els = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+    if (!els.length || !motionOK()) return;
+    var vh = window.innerHeight;
+    var belowFold = els.filter(function (el) {
+      return el.getBoundingClientRect().top > vh * 0.95;
+    });
+    belowFold.forEach(function (el) { el.classList.add("is-pending"); });
+    onceVisible(belowFold, function (el) {
+      el.classList.remove("is-pending");
+      el.classList.add("is-in");
+    });
   }
 
-  // Numbers tick up from zero the first time they come into view.
   function counters() {
     var els = Array.prototype.slice.call(document.querySelectorAll("[data-count-to]"));
     if (!els.length || !motionOK()) return;
-    els.forEach(function (el) {
-      el.textContent = format(el, 0);
-    });
     onceVisible(els, function (el) {
       var to = parseFloat(el.getAttribute("data-count-to"));
-      var delay = el.closest(".desk--hero") ? 350 : 150;
-      var duration = 1300;
+      var delay = el.closest(".desk--hero") ? 200 : 100;
+      var duration = 900;
       var start = null;
+      el.textContent = format(el, 0);
       setTimeout(function () {
         requestAnimationFrame(function step(t) {
           if (start === null) start = t;
@@ -194,7 +209,6 @@
     return prefix + value.toFixed(decimals);
   }
 
-  // App windows drift at slightly different speeds as you scroll.
   function parallax() {
     var els = Array.prototype.slice.call(document.querySelectorAll("[data-parallax]"));
     if (!els.length) return;
