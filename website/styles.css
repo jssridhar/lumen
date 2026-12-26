@@ -336,10 +336,10 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .desk--crop { padding: 12% 7%; }
 .crop {
   overflow: hidden; border-radius: 14px;
-  aspect-ratio: 1965 / 318;
+  aspect-ratio: 487 / 214;
   box-shadow: 0 24px 48px -16px rgba(30, 30, 70, 0.3), 0 0 0 1px var(--line);
 }
-.crop img { width: 126.21%; max-width: none; height: auto; margin: -5.7% 0 0 -23.16%; }
+.crop img { width: 254.6%; max-width: none; height: auto; margin: -50.6% 0 0 -46.4%; }
 
 /* Menu bar section */
 .desk--panel { padding-bottom: 8%; }

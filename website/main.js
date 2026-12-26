@@ -21,7 +21,6 @@
     panelToggle();
     copyButtons();
     tabs();
-    speedDiagram();
     reveals();
     counters();
     parallax();
