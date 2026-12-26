@@ -93,8 +93,9 @@ struct SystemMonitorSnapshot: Sendable {
     let aiApps: [AppResourceSample]
 
     @MainActor
-    static func capture(from monitor: SystemMonitor = .shared) -> SystemMonitorSnapshot {
-        SystemMonitorSnapshot(
+    static func capture(from monitor: SystemMonitor? = nil) -> SystemMonitorSnapshot {
+        let monitor = monitor ?? .shared
+        return SystemMonitorSnapshot(
             cpuPercent: monitor.cpuPercent,
             loadAverage: monitor.loadAverage,
             coreCount: monitor.coreCount,

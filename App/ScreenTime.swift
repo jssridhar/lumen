@@ -242,7 +242,7 @@ final class ScreenTimeTracker: ObservableObject {
         store = s
     }
 
-    static func format(_ seconds: Double) -> String {
+    nonisolated static func format(_ seconds: Double) -> String {
         let m = Int(seconds / 60)
         if m < 1 { return "<1m" }
         if m < 60 { return "\(m)m" }
