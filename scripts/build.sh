@@ -10,17 +10,19 @@ fi
 
 BUNDLE_ID="${LUMEN_BUNDLE_ID:-app.uselumen.lumen}"
 SIGN_ID="${LUMEN_SIGN_ID:-}"
+SIGN_NAME=""
 TEAM_ID=""
 
 if [[ -z "$SIGN_ID" ]]; then
     AUTO_LINE="$(security find-identity -v -p codesigning 2>/dev/null | grep "Apple Development:" | head -n 1 || true)"
     if [[ -n "$AUTO_LINE" ]]; then
-        SIGN_ID="$(echo "$AUTO_LINE" | sed -E 's/.*"([^"]+)".*/\1/')"
+        SIGN_ID="$(echo "$AUTO_LINE" | awk '{print $2}')"
+        SIGN_NAME="$(echo "$AUTO_LINE" | sed -E 's/.*"([^"]+)".*/\1/')"
     fi
 fi
 
 if [[ -n "$SIGN_ID" && "$SIGN_ID" != "-" ]]; then
-    CERT_PEM="$(security find-certificate -c "$SIGN_ID" -p 2>/dev/null || true)"
+    CERT_PEM="$(security find-certificate -c "${SIGN_NAME:-$SIGN_ID}" -p 2>/dev/null || true)"
     if [[ -n "$CERT_PEM" ]]; then
         TEAM_ID="$(echo "$CERT_PEM" | openssl x509 -noout -subject 2>/dev/null | sed -nE 's/.*OU *= *([A-Z0-9]+).*/\1/p' | head -n 1 || true)"
     fi

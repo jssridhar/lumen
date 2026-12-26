@@ -16,6 +16,17 @@ if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; th
     HAS_FM_SDK=1
 fi
 
+CLEAN_INSTALL=0
+for arg in "$@"; do
+    case "$arg" in
+        --clean) CLEAN_INSTALL=1 ;;
+        *)
+            echo "Unknown option: $arg (usage: $0 [--clean])"
+            exit 1
+            ;;
+    esac
+done
+
 echo "==> Lumen Local Verification"
 echo "    macOS: $OS_VER ($ARCH)"
 echo "    SDK:   $SDK_PATH"
@@ -25,6 +36,29 @@ else
     echo "    FoundationModels in SDK: NO (features auto-hidden)"
 fi
 echo ""
+
+if [[ "$CLEAN_INSTALL" -eq 1 ]]; then
+    echo "==> [0/5] Removing previous Lumen install and app data (--clean)..."
+    pkill -x Lumen 2>/dev/null || true
+    pkill -f "/Applications/Lumen.app/Contents/MacOS/Lumen" 2>/dev/null || true
+    sleep 0.5
+    if [[ -d "/Applications/Lumen.app/Contents/PlugIns/LumenWidget.appex" ]]; then
+        pluginkit -r "/Applications/Lumen.app/Contents/PlugIns/LumenWidget.appex" 2>/dev/null || true
+    fi
+    rm -rf "/Applications/Lumen.app"
+    rm -rf "$HOME/Library/Application Support/app.uselumen.lumen"
+    rm -rf "$HOME/Library/Caches/app.uselumen.lumen"
+    rm -f "$HOME/Library/Preferences/app.uselumen.lumen.plist"
+    defaults delete app.uselumen.lumen 2>/dev/null || true
+    shopt -s nullglob
+    for item in "$HOME/Library/Containers/app.uselumen.lumen"* "$HOME/Library/Group Containers/"*"app.uselumen.lumen"*; do
+        rm -rf "$item"
+    done
+    shopt -u nullglob
+    echo "    Removed old app, widget registration, caches, preferences, and containers."
+    echo "    AI tool logs (~/.claude, ~/.codex, etc.) were NOT touched and will re-index on launch."
+    echo ""
+fi
 
 echo "==> [1/5] Running Swift accuracy & gating unit tests..."
 xcrun --sdk macosx swiftc \
