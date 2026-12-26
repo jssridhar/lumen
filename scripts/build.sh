@@ -53,7 +53,7 @@ xcrun --sdk macosx swift "$PROJECT_DIR/scripts/make_icon.swift" "$BUILD_DIR/AppI
 echo "==> Compiling Lumen host app..."
 FM_FLAGS=()
 if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
-    FM_FLAGS=(-weak_framework FoundationModels)
+    FM_FLAGS=(-Xlinker -weak_framework -Xlinker FoundationModels)
 fi
 xcrun --sdk macosx swiftc \
     -target "$TARGET" \

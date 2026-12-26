@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 FM_FLAGS=()
 HAS_FM_SDK=0
 if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
-    FM_FLAGS=(-weak_framework FoundationModels)
+    FM_FLAGS=(-Xlinker -weak_framework -Xlinker FoundationModels)
     HAS_FM_SDK=1
 fi
 
@@ -111,18 +111,16 @@ echo ""
 
 echo "==> [4/5] Verifying code signature and FoundationModels weak-linking..."
 codesign --verify --deep --strict /Applications/Lumen.app
-OTOOL_LINE="$(otool -L /Applications/Lumen.app/Contents/MacOS/Lumen | grep -i FoundationModels || true)"
 if [[ "$HAS_FM_SDK" -eq 1 ]]; then
-    if [[ -z "$OTOOL_LINE" ]]; then
+    if otool -l /Applications/Lumen.app/Contents/MacOS/Lumen | grep -A 3 "LC_LOAD_WEAK_DYLIB" | grep -q "FoundationModels"; then
+        echo "    OK: FoundationModels linked via LC_LOAD_WEAK_DYLIB"
+    elif otool -L /Applications/Lumen.app/Contents/MacOS/Lumen | grep -q "FoundationModels"; then
+        echo "FAIL: FoundationModels is strongly linked instead of LC_LOAD_WEAK_DYLIB."
+        exit 1
+    else
         echo "FAIL: FoundationModels was in the SDK but missing from Lumen binary."
         exit 1
     fi
-    if ! echo "$OTOOL_LINE" | grep -q "weak"; then
-        echo "FAIL: FoundationModels is NOT weakly linked:"
-        echo "    $OTOOL_LINE"
-        exit 1
-    fi
-    echo "    OK (weak-linked): $(echo "$OTOOL_LINE" | xargs)"
 else
     echo "    OK: Built without FoundationModels SDK (gracefully hidden mode)"
 fi
