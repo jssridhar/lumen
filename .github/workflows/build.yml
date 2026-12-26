@@ -73,7 +73,7 @@ jobs:
             -framework AppKit \
             -framework Charts \
             -framework IOKit \
-            "${FM_FLAGS[@]}" \
+            ${FM_FLAGS[@]+"${FM_FLAGS[@]}"} \
             -lsqlite3 \
             -o build/LumenAccuracyTests \
             Shared/StorageModels.swift \

@@ -66,7 +66,7 @@ xcrun --sdk macosx swiftc \
     -framework WidgetKit \
     -framework ServiceManagement \
     -framework IOKit \
-    "${FM_FLAGS[@]}" \
+    ${FM_FLAGS[@]+"${FM_FLAGS[@]}"} \
     -lsqlite3 \
     -o "$BUILD_DIR/Lumen" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \

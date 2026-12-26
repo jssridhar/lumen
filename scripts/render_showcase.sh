@@ -20,7 +20,7 @@ xcrun --sdk macosx swiftc \
     -framework SwiftUI \
     -framework AppKit \
     -framework Charts \
-    "${FM_FLAGS[@]}" \
+    ${FM_FLAGS[@]+"${FM_FLAGS[@]}"} \
     -lsqlite3 \
     -o "$OUT_DIR/render_app_showcase" \
     "$PROJECT_DIR/Shared/StorageModels.swift" \
