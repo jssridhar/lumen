@@ -252,9 +252,14 @@ final class ScreenTimeTracker: ObservableObject {
 
 // MARK: - Page
 
-struct ScreenTimePage: View {
+struct ScreenTimePage<Header: View>: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var tracker = ScreenTimeTracker.shared
+    private let header: Header
+
+    init(@ViewBuilder header: () -> Header) {
+        self.header = header()
+    }
 
     var body: some View {
         let now = Date()
@@ -269,7 +274,7 @@ struct ScreenTimePage: View {
         let weekAvg = days.map(\.1).reduce(0, +) / Double(max(1, days.filter { $0.1 > 0 }.count))
 
         return VStack(alignment: .leading, spacing: 24) {
-            ScreenTimeRecapSection()
+            header
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Today").font(.system(size: 11)).foregroundStyle(.secondary)

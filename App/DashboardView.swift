@@ -81,7 +81,9 @@ struct DashboardView: View {
                     case .system:
                         SystemPage(disk: state.snapshot)
                     case .screenTime:
-                        ScreenTimePage()
+                        ScreenTimePage {
+                            ScreenTimeRecapSection()
+                        }
                     case .overview:
                         overviewSection
                     case .hogs:
