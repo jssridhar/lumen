@@ -41,7 +41,7 @@
         "name": "Lumen",
         "operatingSystem": "macOS 14 Sonoma or later (Apple silicon)",
         "applicationCategory": "DeveloperApplication",
-        "softwareVersion": "1.1.0",
+        "softwareVersion": "1.2.0",
         "url": "https://uselumen.app/",
         "downloadUrl": "https://uselumen.app/download/Lumen.dmg",
         "screenshot": "https://uselumen.app/assets/social-preview.jpg",
@@ -59,6 +59,7 @@
           "Live CPU, memory, swap, network throughput, and per-app memory ranking",
           "Local screen time tracking that counts video and calls without logging window titles or URLs",
           "APFS disk usage breakdown, Space Hogs, read-only Quick Wins, and desktop widget",
+          "Optional on-device Apple Intelligence insights on macOS 26+ (menu bar brief, spend spike and cache notes, live system diagnosis, storage safety checks, standup recap, and Command-K Q&A) that stay hidden when unavailable and never use cloud models",
           "Runs natively on Apple silicon in about 40 MB of memory"
         ]
       },
@@ -102,7 +103,7 @@
             "name": "Does Lumen send my data anywhere?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Lumen has no account and no tracking. It only goes online when you click Update Prices, to download LiteLLM's public price list from GitHub."
+              "text": "No. Lumen has no account and no tracking. It only goes online when you click Update Prices, to download LiteLLM's public price list from GitHub. On-device insights run locally through Apple's Foundation Models framework and never call Private Cloud Compute."
             }
           },
           {
@@ -119,6 +120,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "A Mac with Apple silicon running macOS 14 Sonoma or later."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What do I need for on-device insights?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A Mac with Apple silicon running macOS 26 or later with Apple Intelligence turned on. Lumen checks automatically on launch—if your Mac runs macOS 14 or 15, or Apple Intelligence is off, every insight control stays hidden and the rest of the app works identically. You can also turn it off in Settings."
             }
           },
           {
@@ -156,6 +165,7 @@
       <nav class="site-nav" aria-label="Primary">
         <a href="#ai">AI usage</a>
         <a href="#mac">Your Mac</a>
+        <a href="#intelligence">On-device</a>
         <a href="/tools">Tools</a>
         <a href="/privacy">Privacy</a>
         <a href="#faq">FAQ</a>
@@ -405,11 +415,64 @@
       <p class="section-foot reveal">There's also a desktop widget for free space.</p>
     </section>
 
+    <!-- On-device insights -->
+    <section class="section section--center" id="intelligence" aria-labelledby="intelligence-title">
+      <div class="section-head reveal">
+        <h2 id="intelligence-title">Plain-English answers, straight from your Mac.</h2>
+        <p>On macOS 26 and later with Apple Intelligence turned on, Lumen uses Apple's on-device Foundation Models to summarize your day, explain spend jumps, and check what's safe to clear. On macOS 14 or 15—or if Apple Intelligence is off—these controls stay hidden automatically.</p>
+      </div>
+      <div class="intel-stage reveal">
+        <div class="intel-grid">
+          <div class="intel-card">
+            <div class="intel-label"><span>Menu bar brief</span></div>
+            <p class="intel-body">&ldquo;$21.69 across 19.2M tokens today, mostly Claude Opus; 68.4 GB free and CPU steady at 14%.&rdquo;</p>
+          </div>
+          <div class="intel-card">
+            <div class="intel-label"><span>Ask or Jump</span><kbd>⌘K</kbd></div>
+            <p class="intel-prompt">Why did spend jump today?</p>
+            <p class="intel-body">&ldquo;Today's $21.69 is 1.8× your 7-day average. Claude Code ran 212 calls on web-app with 16.4M cached input tokens.&rdquo;</p>
+          </div>
+          <div class="intel-card">
+            <div class="intel-label"><span>Quick Wins check</span></div>
+            <p class="intel-prompt">DerivedData · 14.2 GB</p>
+            <p class="intel-body">&ldquo;Xcode build intermediates. Safe to clear; Xcode rebuilds them on your next compile.&rdquo;</p>
+          </div>
+        </div>
+      </div>
+      <div class="cols cols--3">
+        <div class="col reveal">
+          <h3>Menu bar brief &amp; alerts</h3>
+          <p>One-line summary of today's spend, active apps, and free space, plus an alert banner if CPU, swap, or daily spend spikes.</p>
+        </div>
+        <div class="col reveal">
+          <h3>Spend &amp; cache notes</h3>
+          <p>Explains why today cost more than your 7-day average, which project drove it, and how much prompt caching saved.</p>
+        </div>
+        <div class="col reveal">
+          <h3>Live system diagnosis</h3>
+          <p>Click Diagnose on the System tab to see which app is driving CPU, memory pressure, or swap right now.</p>
+        </div>
+        <div class="col reveal">
+          <h3>Storage &amp; cleanup notes</h3>
+          <p>Explains why free space changed since your last scan, checks if a folder or Quick Win is safe to clear, and plans how to free a target like 20 GB.</p>
+        </div>
+        <div class="col reveal">
+          <h3>Standup recap</h3>
+          <p>Turns today's Screen Time totals into a short summary you can copy, without ever reading window titles or URLs.</p>
+        </div>
+        <div class="col reveal">
+          <h3><kbd>⌘K</kbd> Ask or Jump</h3>
+          <p>Ask a plain-English question about your spend, memory, disk, or screen time—or jump straight to any tab. Every number is computed in Swift first.</p>
+        </div>
+      </div>
+      <p class="section-foot reveal">Runs out-of-process in Apple's local model service (never Private Cloud Compute), so Lumen stays around 40 MB of memory. Turn it off anytime in Settings.</p>
+    </section>
+
     <!-- Light -->
     <section class="section section--tint section--center" aria-labelledby="light-title">
       <div class="section-head reveal">
         <h2 id="light-title">Light enough to leave running.</h2>
-        <p>Lumen is a native Mac app, so you can leave it open all day.</p>
+        <p>Lumen is a native Mac app, so you can leave it open all day. Apple's on-device model runs in a separate macOS service, so Lumen's own memory stays around 40 MB.</p>
       </div>
       <dl class="stats">
         <div class="stat reveal">
@@ -449,7 +512,7 @@
           </div>
           <div class="reveal">
             <h3>What leaves your Mac</h3>
-            <p>Nothing. Lumen only goes online when you click Update Prices, which downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">this public price list</a> from GitHub.</p>
+            <p>Nothing. Lumen only goes online when you click Update Prices, which downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">this public price list</a> from GitHub. On-device insights run locally through Apple's <code>SystemLanguageModel</code> and never use Private Cloud Compute.</p>
             <p class="privacy-link"><a href="/privacy">Read the full privacy and security details &rarr;</a></p>
           </div>
         </div>
@@ -475,7 +538,7 @@
 
         <div class="install-alt">
           <a class="btn btn--secondary" href="/download/Lumen.dmg" download>Download the .dmg</a>
-          <p class="small">Version 1.1.0 · macOS 14 or later · Apple&nbsp;silicon · 3&nbsp;MB</p>
+          <p class="small">Version 1.2.0 · macOS 14 or later · Apple&nbsp;silicon · 3&nbsp;MB</p>
           <div class="first-open">
             <h3>First time opening the .dmg?</h3>
             <p>Drag Lumen to Applications, then run this once in Terminal:</p>
@@ -511,7 +574,7 @@
           </details>
           <details>
             <summary>Does Lumen send my data anywhere?</summary>
-            <p>No. Lumen has no account and no tracking. It only goes online when you click Update Prices, to download <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">this public price list</a>.</p>
+            <p>No. Lumen has no account and no tracking. It only goes online when you click Update Prices, to download <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">this public price list</a>. On-device insights run locally through Apple's Foundation Models framework and never call Private Cloud Compute.</p>
           </details>
           <details>
             <summary>How much memory does it use?</summary>
@@ -520,6 +583,10 @@
           <details>
             <summary>What do I need to run it?</summary>
             <p>A Mac with Apple silicon running macOS 14 Sonoma or later.</p>
+          </details>
+          <details>
+            <summary>What do I need for on-device insights?</summary>
+            <p>A Mac with Apple silicon running macOS 26 or later with Apple Intelligence turned on. Lumen checks automatically on launch—if your Mac runs macOS 14 or 15, or Apple Intelligence is off, every insight control stays hidden and the rest of the app works identically. You can also turn it off in Settings.</p>
           </details>
           <details>
             <summary>How do I install or update Lumen?</summary>

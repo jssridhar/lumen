@@ -17,7 +17,7 @@ permissions:
 jobs:
   release:
     name: Build, Test & Release DMG (arm64)
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
@@ -36,6 +36,10 @@ jobs:
         run: |
           mkdir -p build
           SDK_PATH="$(xcrun --show-sdk-path --sdk macosx)"
+          FM_FLAGS=()
+          if [[ -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
+            FM_FLAGS=(-Xlinker -weak_framework -Xlinker FoundationModels)
+          fi
           xcrun --sdk macosx swiftc \
             -target arm64-apple-macos14.0 \
             -sdk "$SDK_PATH" \
@@ -44,6 +48,7 @@ jobs:
             -framework AppKit \
             -framework Charts \
             -framework IOKit \
+            ${FM_FLAGS[@]+"${FM_FLAGS[@]}"} \
             -lsqlite3 \
             -o build/LumenAccuracyTests \
             Shared/StorageModels.swift \
@@ -55,15 +60,18 @@ jobs:
             App/ScreenTime.swift \
             App/DiskScanner.swift \
             App/SystemMonitor.swift \
+            App/LocalIntelligence.swift \
             Tests/LumenAccuracyTests.swift
           ./build/LumenAccuracyTests
 
       - name: Build and verify DMG
         env:
+          LUMEN_SIGN_ID: "-"
           LUMEN_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           chmod +x scripts/build.sh scripts/package_dmg.sh
           ./scripts/package_dmg.sh
+          otool -l build/Lumen.app/Contents/MacOS/Lumen | grep -A 3 "LC_LOAD_WEAK_DYLIB" | grep -q "FoundationModels"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

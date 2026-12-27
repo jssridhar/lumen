@@ -1,5 +1,5 @@
 cask "lumen" do
-  version "1.1.0"
+  version "1.2.0"
   sha256 :no_check # Replace with the SHA-256 from Lumen-v#{version}-arm64.dmg.sha256 after publishing the release
 
   url "https://github.com/jssridhar/lumen/releases/download/v#{version}/Lumen-v#{version}-arm64.dmg"

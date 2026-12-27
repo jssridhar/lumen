@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Build & Test Lumen (arm64)
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
@@ -20,6 +20,10 @@ jobs:
           sw_vers
           xcodebuild -version
           swiftc --version
+          SDK_PATH="$(xcrun --show-sdk-path --sdk macosx)"
+          echo "SDK_PATH=$SDK_PATH"
+          ls -d /Applications/Xcode*.app || true
+          test -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework"
 
       - name: Privacy & audited-network guard
         run: |
@@ -89,13 +93,37 @@ jobs:
             Tests/LumenAccuracyTests.swift
           ./build/LumenAccuracyTests
 
-      - name: Build Lumen.app + WidgetKit extension (ad-hoc signed)
+      - name: Build and verify DMG (ad-hoc signed)
+        env:
+          LUMEN_SIGN_ID: "-"
+          LUMEN_VERSION: "v1.2.0"
         run: |
-          chmod +x scripts/build.sh
-          ./scripts/build.sh --no-install
+          chmod +x scripts/build.sh scripts/package_dmg.sh
+          ./scripts/package_dmg.sh
 
       - name: Verify bundle signature and structure
         run: |
           test -f build/Lumen.app/Contents/MacOS/Lumen
           test -f build/Lumen.app/Contents/PlugIns/LumenWidget.appex/Contents/MacOS/LumenWidget
           codesign --verify --deep --strict --verbose=2 build/Lumen.app
+          otool -l build/Lumen.app/Contents/MacOS/Lumen | grep -A 3 "LC_LOAD_WEAK_DYLIB" | grep -q "FoundationModels"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/Lumen.app/Contents/Info.plist | grep -qx "1.2.0"
+          /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" build/Lumen.app/Contents/Info.plist | grep -qx "14.0"
+
+      - name: Stage DMG for download
+        run: |
+          mkdir -p build/dist
+          cp build/Lumen-v1.2.0-arm64.dmg build/dist/Lumen.dmg
+          (cd build/dist && shasum -a 256 Lumen.dmg > Lumen.dmg.sha256)
+          ls -lh build/dist/
+          cat build/dist/Lumen.dmg.sha256
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumen-dmg
+          path: |
+            build/dist/Lumen.dmg
+            build/dist/Lumen.dmg.sha256
+          retention-days: 7
+          if-no-files-found: error

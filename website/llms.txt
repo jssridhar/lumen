@@ -12,7 +12,7 @@
 ## Quick facts
 
 - Price: Free
-- Version: 1.1.0
+- Version: 1.2.0
 - Requirements: macOS 14 Sonoma or later, Apple silicon (arm64)
 - Typical footprint: ~40 MB RAM, refreshes every 5 minutes in ~2 seconds
 - Network behavior: Zero accounts, zero telemetry, zero background requests. The only outbound request is the optional Update Prices button, which downloads LiteLLM's public model price list from GitHub.
@@ -47,3 +47,9 @@ ChatGPT, claude.ai, Claude Desktop chat, and Cursor do not save token counts loc
 - Screen Time: active time per app per day and per hour (counts video and calls keeping the display awake; ignores lock screen, idle, sleep, and user-ignored apps). Never logs window titles, URLs, or keystrokes.
 - Storage: APFS capacity reconciliation, free-space trend chart, Space Hogs, read-only Quick Wins cleanup suggestions (user confirms in Terminal), and Desktop WidgetKit widget.
 - Privacy guard: skips Desktop, Documents, Downloads, Pictures, Movies, Music, Trash, Mail, Safari, Messages, and cloud mounts until Full Disk Access is granted. Always skips `SF_DATALESS` cloud-only files.
+
+## On-device insights (macOS 26+)
+
+- Automatically turns on when Apple Intelligence is enabled on macOS 26 or later, and stays completely hidden on macOS 14/15 or when disabled.
+- Runs strictly on-device via Apple's `SystemLanguageModel.default` (never Private Cloud Compute or external APIs), out-of-process so Lumen stays around ~40 MB RAM. Can be turned off anytime in Settings.
+- Features: menu bar daily brief and anomaly alerts, AI spend/cache/spike brief, live System Diagnose, disk-change/folder/Quick Wins safety notes and goal cleanup planner, Screen Time standup recap, and `⌘K` Ask or Jump. Every number is computed in Swift before the model formats an answer.

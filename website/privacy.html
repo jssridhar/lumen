@@ -41,6 +41,7 @@
       <nav class="site-nav" aria-label="Primary">
         <a href="/#ai">AI usage</a>
         <a href="/#mac">Your Mac</a>
+        <a href="/#intelligence">On-device</a>
         <a href="/tools">Tools</a>
         <a href="/privacy" aria-current="page">Privacy</a>
         <a href="/#faq">FAQ</a>
@@ -53,7 +54,7 @@
     <section class="doc-hero">
       <h1>Privacy &amp; security.</h1>
       <p>Lumen has no account, no analytics SDK, no crash reporter, and no backend receiving your data. Everything stays on your Mac.</p>
-      <p class="doc-meta">Updated December 26, 2026 &middot; Applies to Lumen for macOS</p>
+      <p class="doc-meta">Updated December 27, 2026 &middot; Applies to Lumen for macOS</p>
     </section>
 
     <section class="doc-section" aria-labelledby="collect-title">
@@ -61,6 +62,7 @@
       <p>Nothing about you, your files, your prompts, or your usage is ever transmitted.</p>
       <ul class="doc-list">
         <li><strong>One optional request:</strong> clicking <strong>Update Prices</strong> downloads <a href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json">LiteLLM's public model price list</a> from GitHub. No usage data is attached.</li>
+        <li><strong>On-device Apple Intelligence (macOS 26+):</strong> when available and enabled, optional summaries, Q&amp;A, and cleanup explanations run strictly on-device through Apple's <code>SystemLanguageModel.default</code>. Lumen never uses Private Cloud Compute or external AI APIs.</li>
         <li><strong>No background calls:</strong> Lumen does not phone home on launch, refresh, or quit. The Desktop Widget extension contains no network code.</li>
         <li><strong>This website (<code>uselumen.app</code>):</strong> uses cookie-free Cloudflare Web Analytics for aggregate page counts. No cookies, fingerprinting, or cross-site tracking; the macOS app itself sends nothing.</li>
       </ul>
@@ -72,6 +74,7 @@
         <li><strong>AI usage logs:</strong> reads the local logs listed on the <a href="/tools">supported tools page</a>. Prompts, code, and model responses are parsed in memory and discarded. Only timestamps, model names, project folder names, and token/cost totals are kept in <code>~/Library/Application Support/app.uselumen.lumen/ai-usage-cache.json</code> (a local packed binary cache).</li>
         <li><strong>System metrics:</strong> CPU, memory, swap, and network throughput come from Mach host statistics and <code>sysctl</code>. Per-app memory and CPU come from <code>/bin/ps</code> only while a view showing them is open.</li>
         <li><strong>Screen Time:</strong> samples the frontmost app bundle ID and name every 15 seconds, storing daily and hourly totals for 30 days in <code>~/Library/Application Support/app.uselumen.lumen/screen-time.json</code>. Window titles, URLs, keystrokes, and screenshots are never captured.</li>
+        <li><strong>On-device model inputs:</strong> short-lived sessions receive only pre-computed numbers (totals, process memory, folder sizes and names, app durations) calculated in Swift. File contents, prompts, source code, window titles, and URLs are never sent to the model or saved. You can turn insights off anytime in Settings.</li>
         <li><strong>Disk snapshots:</strong> stored inside the local App Group container so the Desktop Widget and menu bar app can share free-space trends offline.</li>
       </ul>
     </section>

@@ -15,6 +15,11 @@ Lumen is built with a strict local-first, zero-telemetry architecture.
 - CPU, memory, swap and network throughput come from Mach host statistics and `sysctl`. Per-app CPU and memory come from `/bin/ps`, sampled only while a view that shows them is open.
 - **Screen Time** records which app is in front every 15 seconds: the app's bundle ID and name, and seconds per day and per hour. No window titles, URLs, keystrokes or screenshots. It's stored in `~/Library/Application Support/app.uselumen.lumen/screen-time.json` for 30 days.
 
+## On-Device Apple Intelligence (macOS 26+)
+- Optional summaries, Q&A (`⌘K`), and cleanup explanations use Apple's `SystemLanguageModel.default` strictly on-device when macOS 26+ and Apple Intelligence are available. Lumen never uses Private Cloud Compute or external AI APIs.
+- Short-lived sessions receive only pre-computed metrics calculated in Swift (totals, process memory, folder sizes and names, app durations). File contents, prompts, source code, window titles, and URLs are never sent to the model or saved.
+- Every insight control stays hidden on Macs without Apple Intelligence and can be disabled in Settings.
+
 ## Cloud Files Stay Untouched
 - Lumen explicitly skips `~/Library/CloudStorage`, `~/Library/Mobile Documents`, and any file flagged `SF_DATALESS` so cloud-only iCloud Drive, Google Drive, Dropbox, or OneDrive files are never downloaded or counted against local disk usage.
 

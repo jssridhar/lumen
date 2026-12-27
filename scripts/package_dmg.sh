@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$PROJECT_DIR/build"
-VERSION="${LUMEN_VERSION:-v1.1.0}"
+VERSION="${LUMEN_VERSION:-v1.2.0}"
 DMG_NAME="Lumen-${VERSION}-arm64.dmg"
 DMG_PATH="$BUILD_DIR/$DMG_NAME"
 STAGE_DIR="$BUILD_DIR/dmg-stage"

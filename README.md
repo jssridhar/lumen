@@ -95,6 +95,11 @@ ChatGPT, claude.ai, Claude Desktop chat, Cursor and cloud-only web agents don't 
 - Quick Wins suggests cleanup commands that you review before anything runs. Lumen never deletes files on its own.
 - Desktop widget for disk status.
 
+**On-device insights (macOS 26+)**
+- Auto-detects Apple Intelligence (`SystemLanguageModel.default`) on launch and when returning to the app; stays hidden on macOS 14/15 or when disabled.
+- Menu bar brief and anomaly alerts, AI spend/cache/spike brief, live System **Diagnose**, disk-change and folder/Quick Wins safety notes with a goal cleanup planner, Screen Time standup recap, and `⌘K` Ask or Jump.
+- Runs out-of-process on-device (never Private Cloud Compute), with numbers computed in Swift first. Turn it off anytime in Settings.
+
 ## Install
 
 ```bash
